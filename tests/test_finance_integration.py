@@ -102,5 +102,27 @@ class FinanceIntegrationTests(unittest.TestCase):
             )
 
 
+    def test_po_revision_is_audited_and_locked_after_receipt(self):
+        supplier, po = self.create_supplier_and_po()
+        revised = finance_integration.revise_purchase_order("PO-2026-100", [
+            {"item_code":"BAR-01","description":"Steel bar revised","quantity":12,"unit_price":105,"unit":"pcs","specification":"ASTM A36"}
+        ], "PO-REV-01", "manager", "Supplier quotation corrected")
+        self.assertEqual(revised["revision_no"], 2)
+        self.assertEqual(revised["lines"][0]["quantity"], 12)
+        history = finance_integration.purchase_order_history("PO-2026-100")
+        self.assertEqual(history["revisions"][0]["revision_reference"], "PO-REV-01")
+        accounts.add_grn_line(po_reference="PO-2026-100", item_code="BAR-01",
+            received_quantity=2, grn_reference="GRN-REV-01", received_date="2026-12-02", actor="store")
+        with self.assertRaisesRegex(ValueError, "بعد تسجيل أي استلام"):
+            finance_integration.revise_purchase_order("PO-2026-100", [
+                {"item_code":"BAR-01","quantity":12,"unit_price":105}
+            ], "PO-REV-02", "manager")
+
+    def test_approved_po_cannot_be_mutated_through_legacy_upsert(self):
+        self.create_supplier_and_po()
+        with self.assertRaisesRegex(ValueError, "المعتمد غير قابلة للتعديل"):
+            accounts.upsert_po_line(po_reference="PO-2026-100", item_code="BAR-01",
+                description="Changed", quantity=99, unit_price=1, currency="AED", actor="manager")
+
 if __name__ == "__main__":
     unittest.main()
