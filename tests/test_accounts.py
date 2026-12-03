@@ -1,9 +1,11 @@
+import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from agents import accounts
+from PIL import Image
 
 
 class AccountsInvoiceTests(unittest.TestCase):
@@ -50,6 +52,18 @@ class AccountsInvoiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "الصيغ المقبولة"):
             accounts.save_invoice(content=b"abc", content_type="text/plain",
                                   original_name="invoice.txt", **self.fields())
+
+
+    def test_phone_image_is_converted_to_pdf(self):
+        image_bytes = io.BytesIO()
+        Image.new("RGB", (320, 480), "white").save(image_bytes, format="JPEG")
+        record = accounts.save_invoice(
+            content=image_bytes.getvalue(), content_type="image/jpeg",
+            original_name="camera.jpg", **self.fields()
+        )
+        saved = accounts.invoice_path(record["invoice_id"]).read_bytes()
+        self.assertTrue(saved.startswith(b"%PDF-"))
+        self.assertEqual(record["status"], "pending_review")
 
     def test_invoice_amount_must_be_positive(self):
         fields = self.fields()
