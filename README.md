@@ -26,7 +26,10 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 | Browser workspace | Eight procurement workflow forms plus Accounts & Finance invoice intake, JSON validation, bearer-authenticated submission and response review |
 | Accounts & Finance | Individual staff login and roles, PDF/photo upload (including iPhone HEIC/HEIF), optional Arabic/English OCR, invoice/PO/GRN three-way matching, approval workflow, installment schedule, external payment recording and financial reports |
 | API bridge | Same-origin FastAPI app, bearer auth, constant-time token comparison, request limits, rate limit and bounded manager timeout |
-| Audit log | SQLite metadata-only API trail plus invoice and purchase-request event histories |\n| Phase 4 admin workspace | Separate procurement/accounts dashboards, purchase-request approvals, employee role management, overdue and invoice alerts |\n| Excel exports | Role-scoped multi-sheet XLSX exports for purchase requests, POs, suppliers, invoices, payments, GRN/PO/invoice lines and audit histories |\n| Encrypted backups | On-demand AES-256-GCM encrypted archive of the SQLite database, invoice documents and audit database |
+| Audit log | SQLite metadata-only API trail plus invoice and purchase-request event histories |
+| Phase 4 admin workspace | Separate procurement/accounts dashboards, purchase-request approvals, employee role management, overdue and invoice alerts |
+| Excel exports | Role-scoped multi-sheet XLSX exports for purchase requests, POs, suppliers, invoices, payments, GRN/PO/invoice lines and audit histories |
+| Encrypted backups | On-demand AES-256-GCM encrypted archive of the SQLite database, invoice documents and audit database |
 | Configuration checker | Validates required unique seeds, Agentverse addresses and bridge token without printing secret values |
 | CI | Installs dependencies, imports the bridge, compiles Python and runs unit tests |
 
