@@ -99,3 +99,33 @@ class NegotiationPlanResponse(Model):
     suggested_counteroffer: float
     draft_message: str
     review_notes: list[str]
+
+
+class PurchaseOrderDraftRequest(Model):
+    request_id: str
+    supplier_name: str
+    supplier_address: str
+    quotation_reference: str
+    material: str
+    specification: str
+    quantity: float
+    unit: str
+    unit_price: float
+    currency: str
+    delivery_location: str
+    required_delivery_date: str
+    payment_terms: str
+    incoterm: str
+    notes: str
+
+
+class PurchaseOrderDraftResponse(Model):
+    request_id: str
+    status: str
+    draft_reference: str
+    draft_text: str
+    total_value: float
+    currency: str
+    approval_required: bool
+    release_allowed: bool
+    review_checks: list[str]
