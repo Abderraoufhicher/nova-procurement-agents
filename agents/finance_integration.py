@@ -103,7 +103,7 @@ def list_suppliers(active_only=True):
 
 
 def import_purchase_order(*, po_reference, supplier_id, currency, approval_reference,
-                          lines, actor, source="manual", pr_reference=""):
+                          lines, actor, source="manual", pr_reference="", quotation_reference="", po_date="", delivery_date="", delivery_location="", payment_terms="", incoterms=""):
     po_reference = _clean(po_reference, "رقم أمر الشراء", 80)
     currency = _clean(currency, "العملة", 3).upper()
     approval_reference = _clean(approval_reference, "مرجع اعتماد PO", 120)
