@@ -20,3 +20,20 @@ No code in this project may send a purchase order, make a supplier commitment, o
 ## Visibility
 
 If the repository was intended to remain private, change its visibility in GitHub repository Settings. The current connected GitHub tools do not provide a repository-visibility change operation, so this review has not changed that setting.
+
+
+## Browser bridge
+
+- The FastAPI bridge requires `NOVA_BRIDGE_API_TOKEN` with at least 32 characters and compares it in constant time.
+- Keep the Codespaces forwarded port private and use HTTPS. The workspace and API are served from the same origin.
+- The UI keeps the bearer token only in page memory and sends it in the Authorization header. It does not save the token in browser storage.
+- The bridge enforces a request-size limit, a basic per-IP rate limit, typed request validation and a bounded manager timeout.
+- The local SQLite audit trail stores request metadata only (task, request ID, client IP, outcome, status and elapsed time). It does not store request bodies, quotation details, bridge tokens or agent seeds. Protect and back up this file appropriately before operational use.
+
+## Supplier discovery
+
+Public search results are unverified leads, not supplier approvals. Verify company identity, business license, product standards, MTC/certificates, current stock, payment terms, delivery and references independently.
+
+## Production status
+
+This implementation has no user accounts, role-based access, durable cloud audit storage, encrypted database, or formal multi-approver workflow. Keep it private and supervised; it is not production-ready.
