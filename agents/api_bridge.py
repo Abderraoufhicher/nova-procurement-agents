@@ -18,7 +18,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from uagents_core.envelope import Envelope
 from uagents_core.types import MsgStatus
-from uagents.query import query
+from uagents.communication import send_sync_message
+from uagents_core.identity import generate_user_address
 
 from agents.audit_log import record_api_event
 from agents.procurement_protocol import (
@@ -130,9 +131,10 @@ async def submit_task(
         )
 
     try:
-        envelope = await query(
+        envelope = await send_sync_message(
             destination=MANAGER_ADDRESS,
             message=message,
+            sender=generate_user_address(),
             timeout=QUERY_TIMEOUT,
         )
     except Exception as exc:
