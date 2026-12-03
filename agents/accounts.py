@@ -362,6 +362,10 @@ def add_grn_line(*, po_reference, item_code, received_quantity, grn_reference, r
     try: datetime.strptime(received_date, "%Y-%m-%d")
     except (TypeError, ValueError) as exc: raise ValueError("تاريخ الاستلام يجب أن يكون YYYY-MM-DD.") from exc
     with _connect() as db:
+        meta_table = db.execute("SELECT 1 FROM sqlite_master WHERE type=? AND name=?", ("table","finance_po_meta")).fetchone()
+        meta = db.execute("SELECT status FROM finance_po_meta WHERE lower(po_reference)=lower(?)", (po_reference.strip(),)).fetchone() if meta_table else None
+        if not meta or meta["status"] not in ("approved","issued","partially_received"):
+            raise ValueError("لا يمكن تسجيل GRN إلا لأمر شراء معتمد ومسجل في سجل الحسابات.")
         po = db.execute("SELECT quantity FROM po_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?)", (po_reference.strip(),item_code.strip())).fetchone()
         if not po: raise ValueError("لا يمكن تسجيل استلام لصنف غير موجود في أمر الشراء.")
         duplicate = db.execute("SELECT 1 FROM grn_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?) AND lower(grn_reference)=lower(?)", (po_reference.strip(),item_code.strip(),grn_reference.strip())).fetchone()
@@ -414,12 +418,17 @@ def match_invoice(invoice_id, actor):
         lines=db.execute("SELECT * FROM invoice_lines WHERE invoice_id=?", (invoice_id,)).fetchall()
         results=[]
         issues=[]
-        if not po_header:
-            issues.append("لا يوجد سجل رأس أمر شراء معتمد لهذا الرقم؛ أدخل بيانات المورد ومرجع اعتماد PO.")
+        po_meta = db.execute("SELECT status,tax_rate FROM finance_po_meta WHERE lower(po_reference)=lower(?)",
+                             (invoice["po_reference"],)).fetchone() if db.execute(
+                             "SELECT 1 FROM sqlite_master WHERE type=? AND name=?",("table","finance_po_meta")).fetchone() else None
+        if not po_header or not po_meta or po_meta["status"] not in ("approved","issued","partially_received","completed"):
+            issues.append("أمر الشراء غير موجود في سجل الحسابات المعتمد أو حالته لا تسمح بالمطابقة.")
         elif po_header["supplier_name"].strip().casefold() != invoice["supplier_name"].strip().casefold():
             issues.append("اسم المورد في الفاتورة لا يطابق المورد المسجل في أمر الشراء.")
         elif po_header["currency"] != invoice["currency"]:
             issues.append("عملة الفاتورة لا تطابق عملة أمر الشراء.")
+        elif abs(float(po_meta["tax_rate"] or 0)-float(invoice["tax_rate"] or 0)) > 0.0001:
+            issues.append("نسبة ضريبة الفاتورة لا تطابق نسبة الضريبة المعتمدة في PO.")
         for line in lines:
             po=db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?)",
                           (invoice["po_reference"],line["item_code"])).fetchone()
