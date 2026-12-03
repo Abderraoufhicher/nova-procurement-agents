@@ -3,6 +3,8 @@ import os
 from uagents import Agent, Context
 
 from agents.procurement_protocol import (
+    NegotiationPlanRequest,
+    NegotiationPlanResponse,
     SupplierResearchRequest,
     RFQPreparationRequest,
     RFQPreparationResponse,
@@ -36,6 +38,21 @@ async def send_smoke_test(ctx: Context):
             specification="Test request only; do not contact suppliers.",
             delivery_location="Test location",
             required_quantity=1.0,
+        ),
+    )
+    await ctx.send(
+        MANAGER_ADDRESS,
+        NegotiationPlanRequest(
+            request_id="NOVA-NEGOTIATION-SMOKE-TEST-001",
+            supplier_name="Test Supplier",
+            current_unit_price=100.0,
+            target_unit_price=90.0,
+            currency="AED",
+            quantity=10.0,
+            delivery_days=14,
+            payment_terms="30 days",
+            objectives=["Test negotiation draft only"],
+            constraints=["Do not send to supplier"],
         ),
     )
     await ctx.send(
@@ -75,6 +92,16 @@ async def receive_rfq_smoke_test_result(
     ctx.logger.info(f"Status: {msg.status}")
     ctx.logger.info(f"Draft subject: {msg.subject}")
 
+
+@smoke_test_client.on_message(model=NegotiationPlanResponse)
+async def receive_negotiation_smoke_test_result(
+    ctx: Context, sender: str, msg: NegotiationPlanResponse
+):
+    ctx.logger.info(f"Negotiation smoke test response from {sender}")
+    ctx.logger.info(f"Request ID: {msg.request_id}")
+    ctx.logger.info(f"Status: {msg.status}")
+    ctx.logger.info(f"Price gap: {msg.price_gap_percent}%")
+    
 
 if __name__ == "__main__":
     smoke_test_client.run()
