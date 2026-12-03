@@ -10,6 +10,8 @@ In GitHub, open repository **Settings → Secrets and variables → Codespaces**
 
 - All ten private seeds listed in `.env.example`: one unique seed for each of the nine agents plus the smoke-test client.
 - `NOVA_BRIDGE_API_TOKEN`: a random secret of at least 32 characters.
+- `NOVA_ACCOUNTS_SESSION_SECRET`: an independent random secret of at least 32 characters used to sign staff sessions.
+- `NOVA_ACCOUNTS_BOOTSTRAP_KEY`: a one-time random key of at least 24 characters for creating the first Accounts Manager. Remove it after bootstrap.
 
 Generate a token inside the Codespace with `python -c "import secrets; print(secrets.token_urlsafe(48))"`, then add that value as a Codespaces secret. Do not commit it or paste it into chat.
 - Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and all eight specialist address variables after the corresponding agents have been started and their addresses copied from their Inspector logs.
@@ -63,7 +65,26 @@ Connect the Manager's Inspector using **Connect → Mailbox**. Copy its address 
 
 Each running process must remain active to handle messages. Mailbox can queue messages while an agent is offline, but it cannot execute code while the Codespace process is stopped.
 
-## 4. Start the authenticated browser console
+
+## 4. Configure Accounts & Finance
+
+Add `NOVA_ACCOUNTS_SESSION_SECRET` and `NOVA_ACCOUNTS_BOOTSTRAP_KEY` as Codespaces secrets. Install the OCR runtime inside the Codespace (not on the user's device):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+pip install -r requirements.txt
+```
+
+Open Accounts & Finance over the HTTPS forwarded port. On first use, enter the one-time bootstrap key and create the first Accounts Manager account. Remove the bootstrap key from Codespaces secrets after bootstrap. The Manager can create staff accounts with Accounts Clerk, Accounts Manager, or read-only Procurement Viewer roles. Passwords must be at least 12 characters. Sessions use signed HttpOnly, Secure, SameSite=Strict cookies and expire after eight hours.
+
+OCR extracts up to five pages in Arabic and English when Tesseract and its language packs are installed. OCR text is a draft; staff must verify every extracted value against the source invoice.
+
+For three-way reconciliation, an Accounts Manager registers the approved PO header, PO lines and GRN quantities from source documents. Accounts staff enter invoice lines and run the match. Checks include supplier, currency, item code, PO quantity, received quantity, unit price and VAT/total arithmetic. Evidence entry is manual; direct synchronization with procurement and inventory agents is not yet active.
+
+Only an Accounts Manager can approve/reject invoices, schedule installments and record an external payment reference. Recording payment is a ledger action only; no bank transfer is initiated.
+
+## 5. Start the authenticated browser console
 
 Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and `NOVA_BRIDGE_API_TOKEN` in the bridge terminal environment, then run:
 
@@ -75,18 +96,18 @@ Open the Codespaces **Ports** panel and open port 8080 in the browser. The bridg
 
 The bridge applies bearer authentication, constant-time token comparison, request-size limits, basic per-IP rate limiting, typed message validation and bounded query timeouts. Keep the forwarded port private to the owner. Use HTTPS. Do not publish this port or share the token.
 
-## 5. Supplier discovery
+## 6. Supplier discovery
 
 The Supplier Research agent uses the no-key `ddgs` public search package. It returns source links and retrieval timestamps. Search hits are explicitly marked `unverified_search_lead`; company identity, location, product compliance, MTC, stock, business contacts and delivery must be independently checked before onboarding a supplier. Search results are not endorsements or verified supplier records.
 
 Set `NOVA_SUPPLIER_SEARCH_ENABLED=false` to disable public discovery.
 
-## 6. Purchase-order safety
+## 7. Purchase-order safety
 
 The Purchase Order workflow creates drafts only. The Manager forcibly sets `approval_required=true` and `release_allowed=false` on every PO response. No supplier email, PO release, payment or financial commitment is sent by this system.
 
-## 7. Validation and limitations
+## 8. Validation and limitations
 
 GitHub Actions compiles the Python sources and runs unit tests. These checks do not prove that Agentverse mailbox registration, network reachability, all agent processes, or the live search provider work in the user's Codespace. Run the smoke-test client after setting its own seed and connecting it to Agentverse.
 
-The current repository is not production-ready: durable audit logging, persistent procurement records, role-based approval, supplier verification workflow and live end-to-end tests remain to be completed.
+The current repository is not production-ready: durable cloud storage/backups, malware scanning, tax jurisdiction configuration, direct PO/GRN synchronization, formal multi-person approval and live end-to-end deployment checks remain to be completed.
