@@ -5,8 +5,12 @@ from datetime import datetime, timezone
 from uagents import Agent, Context
 
 from agents.procurement_protocol import (
+    DemandForecastRequest,
+    DemandForecastResponse,
     FollowUpUpdateRequest,
     FollowUpUpdateResponse,
+    InventoryUpdateRequest,
+    InventoryUpdateResponse,
     NegotiationPlanRequest,
     NegotiationPlanResponse,
     PurchaseOrderDraftRequest,
@@ -53,6 +57,8 @@ async def startup(ctx: Context):
     ctx.logger.info(f"Negotiation route configured: {bool(NEGOTIATION_AGENT_ADDRESS)}")
     ctx.logger.info(f"Purchase Order route configured: {bool(PURCHASE_ORDER_AGENT_ADDRESS)}")
     ctx.logger.info(f"Follow-up route configured: {bool(FOLLOW_UP_AGENT_ADDRESS)}")
+    ctx.logger.info(f"Inventory route configured: {bool(INVENTORY_AGENT_ADDRESS)}")
+    ctx.logger.info(f"Demand Forecast route configured: {bool(DEMAND_FORECAST_AGENT_ADDRESS)}")
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -129,6 +135,160 @@ async def return_supplier_research(
     await ctx.send(requester, msg)
     ctx.storage.remove(key)
     ctx.logger.info(f"Returned supplier research response {msg.request_id}")
+
+
+@procurement_manager.on_message(model=InventoryUpdateRequest)
+async def route_inventory_update(
+    ctx: Context, sender: str, msg: InventoryUpdateRequest
+):
+    if not INVENTORY_AGENT_ADDRESS:
+        await ctx.send(
+            sender,
+            InventoryUpdateResponse(
+                request_id=msg.request_id,
+                item_code=msg.item_code,
+                status="route_not_configured",
+                on_hand=msg.on_hand,
+                reorder_required=False,
+                suggested_reorder_quantity=0.0,
+                alert="Inventory Agent address is not configured.",
+            ),
+        )
+        return
+
+    if not msg.request_id.strip() or not msg.item_code.strip() or not msg.material.strip():
+        await ctx.send(
+            sender,
+            InventoryUpdateResponse(
+                request_id=msg.request_id or "invalid",
+                item_code=msg.item_code,
+                status="invalid_request",
+                on_hand=msg.on_hand,
+                reorder_required=False,
+                suggested_reorder_quantity=0.0,
+                alert="Request ID, item code and material are required.",
+            ),
+        )
+        return
+
+    key = f"inventory_requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            InventoryUpdateResponse(
+                request_id=msg.request_id,
+                item_code=msg.item_code,
+                status="duplicate_request_id",
+                on_hand=msg.on_hand,
+                reorder_required=False,
+                suggested_reorder_quantity=0.0,
+                alert="This inventory update ID is already being processed.",
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
+    await ctx.send(INVENTORY_AGENT_ADDRESS, msg)
+    ctx.logger.info(f"Forwarded inventory update {msg.request_id}")
+
+
+@procurement_manager.on_message(model=InventoryUpdateResponse)
+async def return_inventory_update(
+    ctx: Context, sender: str, msg: InventoryUpdateResponse
+):
+    if not INVENTORY_AGENT_ADDRESS or sender != INVENTORY_AGENT_ADDRESS:
+        ctx.logger.warning("Ignored inventory response from an untrusted sender.")
+        return
+
+    key = f"inventory_requester:{msg.request_id}"
+    if not ctx.storage.has(key):
+        ctx.logger.warning(f"No requester found for inventory update {msg.request_id}")
+        return
+
+    requester = ctx.storage.get(key)
+    await ctx.send(requester, msg)
+    ctx.storage.remove(key)
+    ctx.logger.info(f"Returned inventory update {msg.request_id}")
+
+
+@procurement_manager.on_message(model=DemandForecastRequest)
+async def route_demand_forecast(
+    ctx: Context, sender: str, msg: DemandForecastRequest
+):
+    if not DEMAND_FORECAST_AGENT_ADDRESS:
+        await ctx.send(
+            sender,
+            DemandForecastResponse(
+                request_id=msg.request_id,
+                material=msg.material,
+                status="route_not_configured",
+                average_monthly_consumption=0.0,
+                estimated_lead_time_demand=0.0,
+                reorder_point=0.0,
+                suggested_replenishment=0.0,
+                unit=msg.unit,
+                explanation="Demand Forecast Agent address is not configured.",
+            ),
+        )
+        return
+
+    if not msg.request_id.strip() or not msg.material.strip() or not msg.monthly_consumption:
+        await ctx.send(
+            sender,
+            DemandForecastResponse(
+                request_id=msg.request_id or "invalid",
+                material=msg.material,
+                status="invalid_request",
+                average_monthly_consumption=0.0,
+                estimated_lead_time_demand=0.0,
+                reorder_point=0.0,
+                suggested_replenishment=0.0,
+                unit=msg.unit,
+                explanation="Request ID, material and monthly consumption history are required.",
+            ),
+        )
+        return
+
+    key = f"demand_requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            DemandForecastResponse(
+                request_id=msg.request_id,
+                material=msg.material,
+                status="duplicate_request_id",
+                average_monthly_consumption=0.0,
+                estimated_lead_time_demand=0.0,
+                reorder_point=0.0,
+                suggested_replenishment=0.0,
+                unit=msg.unit,
+                explanation="This demand forecast request ID is already being processed.",
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
+    await ctx.send(DEMAND_FORECAST_AGENT_ADDRESS, msg)
+    ctx.logger.info(f"Forwarded demand forecast {msg.request_id}")
+
+
+@procurement_manager.on_message(model=DemandForecastResponse)
+async def return_demand_forecast(
+    ctx: Context, sender: str, msg: DemandForecastResponse
+):
+    if not DEMAND_FORECAST_AGENT_ADDRESS or sender != DEMAND_FORECAST_AGENT_ADDRESS:
+        ctx.logger.warning("Ignored demand forecast response from an untrusted sender.")
+        return
+
+    key = f"demand_requester:{msg.request_id}"
+    if not ctx.storage.has(key):
+        ctx.logger.warning(f"No requester found for demand forecast {msg.request_id}")
+        return
+
+    requester = ctx.storage.get(key)
+    await ctx.send(requester, msg)
+    ctx.storage.remove(key)
+    ctx.logger.info(f"Returned demand forecast {msg.request_id}")
 
 
 @procurement_manager.on_message(model=FollowUpUpdateRequest)
