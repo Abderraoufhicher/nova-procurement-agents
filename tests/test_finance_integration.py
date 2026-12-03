@@ -124,5 +124,26 @@ class FinanceIntegrationTests(unittest.TestCase):
             accounts.upsert_po_line(po_reference="PO-2026-100", item_code="BAR-01",
                 description="Changed", quantity=99, unit_price=1, currency="AED", actor="manager")
 
+    def test_po_line_discount_vat_shipping_and_total_are_calculated(self):
+        supplier = finance_integration.register_supplier(legal_name="Tax Supplier LLC", actor="manager", currency="AED")
+        po = finance_integration.import_purchase_order(
+            po_reference="PO-COST-01", supplier_id=supplier["supplier_id"], currency="AED",
+            approval_reference="APP-COST-01", actor="manager", discount_amount=10, shipping_cost=20, tax_rate=5,
+            lines=[{"item_code":"X","description":"Part","quantity":10,"unit_price":100,"discount_rate":10}],
+        )
+        self.assertEqual(po["po_subtotal"], 900)
+        self.assertEqual(po["po_tax_total"], 45)
+        self.assertEqual(po["po_total"], 955)
+        self.assertEqual(po["lines"][0]["unit"], "")
+
+    def test_po_import_requires_an_approved_pr_when_reference_is_supplied(self):
+        supplier = finance_integration.register_supplier(legal_name="PR Supplier LLC", actor="manager", currency="AED")
+        with self.assertRaisesRegex(ValueError, "طلب شراء موجود ومعتمد"):
+            finance_integration.import_purchase_order(
+                po_reference="PO-BAD-PR", supplier_id=supplier["supplier_id"], currency="AED",
+                approval_reference="APP-BAD", actor="manager", pr_reference="PR-NOT-FOUND",
+                lines=[{"item_code":"X","quantity":1,"unit_price":1}],
+            )
+
 if __name__ == "__main__":
     unittest.main()
