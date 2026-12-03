@@ -26,12 +26,13 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 | Shared message models | Contracts for all specialist workflows implemented |
 | Procurement rules | Currency/quantity validation and human-approval guard implemented |
 | Smoke-test client | Added for end-to-end agent routing checks |
-| CI validation | Python compilation and unit tests; recent runs successful |
+| Browser workspace | Added: eight JSON request templates, validation, copy/download, and response review; no live connection yet |
+| CI validation | Python compilation and unit tests; latest checked run #78 succeeded |
 
 ## Remaining integration work
 
 - Connect a verified supplier discovery provider and capture source URLs and retrieval timestamps.
-- Build the browser-based procurement workspace for submitting and reviewing tasks.
+- Build and secure a private bridge between the browser workspace and the Procurement Manager.
 - Complete authorized human approval workflow and audit trail for purchase orders.
 - Add external integrations only after selecting a free/approved provider and defining access controls.
 
@@ -52,12 +53,16 @@ agents/
   inventory_agent.py
   demand_forecast_agent.py
   smoke_test_client.py
+web/
+  index.html
 docs/
   AGENTS.md
   DEPLOYMENT.md
   SECURITY.md
+  WORKSPACE.md
 tests/
   test_procurement_rules.py
+  test_agent_configuration.py
 .github/workflows/
   validate.yml
 .env.example
@@ -74,15 +79,16 @@ README.md
 5. Exchange the `agent1q...` addresses through the documented environment variables.
 6. Keep the Codespace running while agents need to process messages; mailbox mode queues messages while disconnected.
 
-See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), and [docs/SECURITY.md](docs/SECURITY.md).
+The static workspace can be previewed in Codespaces without installing anything on the user's device. See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Important current limitations
 
 - Supplier Research currently returns `research_provider_not_configured`; it does not fabricate suppliers or claim a live search occurred.
-- Supplier Research still needs a live provider. The remaining gaps are real supplier sourcing, full approval interface and external integrations.
+- The browser workspace currently prepares and reviews JSON only. It does not transmit requests to agents.
 - The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
 - The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
+- The repository is currently public. Review repository visibility and rotate any seed that may have been used in earlier commits.
 
 ## Development status
 
-The nine-agent code foundation is implemented and CI-tested; live supplier discovery, user interface and production controls remain. The full nine-role procurement system is not yet production-ready.
+The nine-agent code foundation and static browser workspace are implemented. CI checks compile Python and run unit tests; this is not an end-to-end Agentverse test. Live supplier discovery, authenticated browser-to-agent messaging, full approval workflow, and production controls remain. The system is not production-ready.
