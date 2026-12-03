@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from uagents import Agent, Context
 
 from agents.procurement_protocol import (
+    FollowUpUpdateRequest,
+    FollowUpUpdateResponse,
     NegotiationPlanRequest,
     NegotiationPlanResponse,
     PurchaseOrderDraftRequest,
@@ -50,6 +52,7 @@ async def startup(ctx: Context):
     ctx.logger.info(f"RFQ route configured: {bool(RFQ_AGENT_ADDRESS)}")
     ctx.logger.info(f"Negotiation route configured: {bool(NEGOTIATION_AGENT_ADDRESS)}")
     ctx.logger.info(f"Purchase Order route configured: {bool(PURCHASE_ORDER_AGENT_ADDRESS)}")
+    ctx.logger.info(f"Follow-up route configured: {bool(FOLLOW_UP_AGENT_ADDRESS)}")
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -126,6 +129,77 @@ async def return_supplier_research(
     await ctx.send(requester, msg)
     ctx.storage.remove(key)
     ctx.logger.info(f"Returned supplier research response {msg.request_id}")
+
+
+@procurement_manager.on_message(model=FollowUpUpdateRequest)
+async def route_follow_up_update(
+    ctx: Context, sender: str, msg: FollowUpUpdateRequest
+):
+    if not FOLLOW_UP_AGENT_ADDRESS:
+        await ctx.send(
+            sender,
+            FollowUpUpdateResponse(
+                request_id=msg.request_id,
+                po_reference=msg.po_reference,
+                status="route_not_configured",
+                alert="",
+                summary="Follow-up Agent address is not configured.",
+                next_action="Configure the Follow-up Agent address.",
+            ),
+        )
+        return
+
+    if not msg.request_id.strip() or not msg.po_reference.strip() or not msg.update_status.strip():
+        await ctx.send(
+            sender,
+            FollowUpUpdateResponse(
+                request_id=msg.request_id or "invalid",
+                po_reference=msg.po_reference,
+                status="invalid_request",
+                alert="",
+                summary="Request ID, PO reference and update status are required.",
+                next_action="Correct the missing fields and resubmit.",
+            ),
+        )
+        return
+
+    key = f"follow_up_requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            FollowUpUpdateResponse(
+                request_id=msg.request_id,
+                po_reference=msg.po_reference,
+                status="duplicate_request_id",
+                alert="",
+                summary="This follow-up request ID is already being processed.",
+                next_action="Use a unique request ID.",
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
+    await ctx.send(FOLLOW_UP_AGENT_ADDRESS, msg)
+    ctx.logger.info(f"Forwarded follow-up update {msg.request_id}")
+
+
+@procurement_manager.on_message(model=FollowUpUpdateResponse)
+async def return_follow_up_update(
+    ctx: Context, sender: str, msg: FollowUpUpdateResponse
+):
+    if not FOLLOW_UP_AGENT_ADDRESS or sender != FOLLOW_UP_AGENT_ADDRESS:
+        ctx.logger.warning("Ignored follow-up response from an untrusted sender.")
+        return
+
+    key = f"follow_up_requester:{msg.request_id}"
+    if not ctx.storage.has(key):
+        ctx.logger.warning(f"No requester found for follow-up {msg.request_id}")
+        return
+
+    requester = ctx.storage.get(key)
+    await ctx.send(requester, msg)
+    ctx.storage.remove(key)
+    ctx.logger.info(f"Returned follow-up status {msg.request_id}")
 
 
 @procurement_manager.on_message(model=PurchaseOrderDraftRequest)
