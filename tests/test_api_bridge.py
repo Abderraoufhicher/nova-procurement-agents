@@ -90,26 +90,22 @@ class ApiBridgeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_invoice_upload_allows_pdf_larger_than_json_payload_limit(self):
-        from agents import accounts
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            with patch.multiple(accounts, DATA_DIR=root, DB_PATH=root / "accounts.sqlite3"):
-                response = self.client.post(
-                    "/api/accounts/invoices",
-                    headers={"Cookie": "nova_accounts_session=" + self.account_cookie},
-                    data={
-                        "supplier_name": "Steel Supplier",
-                        "invoice_number": "INV-LARGE-1",
-                        "po_reference": "PO-100",
-                        "invoice_date": "2026-12-01",
-                        "due_date": "2027-01-01",
-                        "currency": "AED",
-                        "total_amount": "1000.00",
-                    },
-                    files={"file": ("invoice.pdf", b"%PDF-1.4" + b"x" * 40000, "application/pdf")},
-                )
-                self.assertEqual(response.status_code, 200, response.text)
-                self.assertEqual(response.json()["invoice"]["status"], "pending_review")
+        response = self.client.post(
+            "/api/accounts/invoices",
+            headers={"Cookie": "nova_accounts_session=" + self.account_cookie},
+            data={
+                "supplier_name": "Steel Supplier",
+                "invoice_number": "INV-LARGE-1",
+                "po_reference": "PO-100",
+                "invoice_date": "2026-12-01",
+                "due_date": "2027-01-01",
+                "currency": "AED",
+                "total_amount": "1000.00",
+            },
+            files={"file": ("invoice.pdf", b"%PDF-1.4" + b"x" * 40000, "application/pdf")},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["invoice"]["status"], "pending_review")
 
     def test_request_size_limit_is_enforced(self):
         response = self.client.post(
