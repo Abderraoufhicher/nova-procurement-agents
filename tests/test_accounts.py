@@ -74,6 +74,8 @@ class AccountsInvoiceTests(unittest.TestCase):
             invoice_date="2026-12-01", due_date="2027-01-01",
             currency="AED", total_amount=100, subtotal=100,
         )
+        accounts.upsert_po_header(po_reference="PO-3W", supplier_name="Supplier",
+            currency="AED", approved_reference="PO-APPROVED-1", actor="buyer")
         accounts.upsert_po_line(po_reference="PO-3W", item_code="ITEM-1",
             description="Steel bar", quantity=10, unit_price=10, currency="AED", actor="buyer")
         accounts.add_grn_line(po_reference="PO-3W", item_code="ITEM-1",
@@ -99,6 +101,8 @@ class AccountsInvoiceTests(unittest.TestCase):
             invoice_date="2026-12-01", due_date="2027-01-01",
             currency="AED", total_amount=150, subtotal=150,
         )
+        accounts.upsert_po_header(po_reference="PO-VAR", supplier_name="Supplier",
+            currency="AED", approved_reference="PO-APPROVED-2", actor="buyer")
         accounts.upsert_po_line(po_reference="PO-VAR", item_code="ITEM-X",
             description="Pipe", quantity=10, unit_price=10, currency="AED", actor="buyer")
         accounts.add_grn_line(po_reference="PO-VAR", item_code="ITEM-X",
@@ -110,6 +114,50 @@ class AccountsInvoiceTests(unittest.TestCase):
         self.assertIn("match_exception", result["status"])
         with self.assertRaisesRegex(ValueError, "نجاح المطابقة"):
             accounts.review_invoice(invoice["invoice_id"], "approve", "manager", "", "APR-X")
+
+    def test_supplier_mismatch_blocks_three_way_match(self):
+        invoice = accounts.save_invoice(
+            content=b"%PDF-1.4\\ntest", content_type="application/pdf",
+            original_name="invoice.pdf", supplier_name="Different Supplier",
+            invoice_number="INV-SUP", po_reference="PO-SUP",
+            invoice_date="2026-12-01", due_date="2027-01-01",
+            currency="AED", total_amount=10, subtotal=10,
+        )
+        accounts.upsert_po_header(po_reference="PO-SUP", supplier_name="PO Supplier",
+            currency="AED", approved_reference="PO-APPROVED", actor="buyer")
+        accounts.upsert_po_line(po_reference="PO-SUP", item_code="X",
+            description="Part", quantity=1, unit_price=10, currency="AED", actor="buyer")
+        accounts.add_grn_line(po_reference="PO-SUP", item_code="X",
+            received_quantity=1, grn_reference="GRN-SUP", received_date="2026-12-02", actor="store")
+        result = accounts.set_invoice_lines(invoice["invoice_id"], [
+            {"item_code":"X","description":"Part","quantity":1,"unit_price":10}
+        ], "clerk")
+        self.assertFalse(result["matched"])
+        self.assertTrue(any("المورد" in issue for issue in result["issues"]))
+
+    def test_payment_installments_can_be_scheduled_but_never_auto_executed(self):
+        invoice = accounts.save_invoice(
+            content=b"%PDF-1.4\\ntest", content_type="application/pdf",
+            original_name="invoice.pdf", supplier_name="Supplier",
+            invoice_number="INV-PART", po_reference="PO-PART",
+            invoice_date="2026-12-01", due_date="2027-01-01",
+            currency="AED", total_amount=100, subtotal=100,
+        )
+        accounts.upsert_po_header(po_reference="PO-PART", supplier_name="Supplier",
+            currency="AED", approved_reference="PO-APPROVED", actor="buyer")
+        accounts.upsert_po_line(po_reference="PO-PART", item_code="X",
+            description="Part", quantity=10, unit_price=10, currency="AED", actor="buyer")
+        accounts.add_grn_line(po_reference="PO-PART", item_code="X",
+            received_quantity=10, grn_reference="GRN-PART", received_date="2026-12-02", actor="store")
+        accounts.set_invoice_lines(invoice["invoice_id"], [
+            {"item_code":"X","description":"Part","quantity":10,"unit_price":10}
+        ], "clerk")
+        accounts.review_invoice(invoice["invoice_id"], "approve", "manager", "", "APR-PART")
+        one = accounts.schedule_payment(invoice["invoice_id"], 40, "2026-12-20", "manager")
+        two = accounts.schedule_payment(invoice["invoice_id"], 60, "2027-01-01", "manager")
+        self.assertEqual(one["status"], "scheduled")
+        self.assertEqual(two["status"], "scheduled")
+        self.assertEqual(accounts.get_invoice(invoice["invoice_id"])["status"], "scheduled")
 
     def test_invoice_amount_must_be_positive(self):
         fields = self.fields()
