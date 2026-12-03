@@ -66,10 +66,6 @@ async def receive_smoke_test_result(
     ctx.logger.info(f"Supplier records returned: {len(msg.suppliers)}")
 
 
-if __name__ == "__main__":
-    smoke_test_client.run()
-
-
 @smoke_test_client.on_message(model=RFQPreparationResponse)
 async def receive_rfq_smoke_test_result(
     ctx: Context, sender: str, msg: RFQPreparationResponse
@@ -78,3 +74,7 @@ async def receive_rfq_smoke_test_result(
     ctx.logger.info(f"Request ID: {msg.request_id}")
     ctx.logger.info(f"Status: {msg.status}")
     ctx.logger.info(f"Draft subject: {msg.subject}")
+
+
+if __name__ == "__main__":
+    smoke_test_client.run()
