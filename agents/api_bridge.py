@@ -59,6 +59,7 @@ TASK_MODELS = {
 app = FastAPI(title="NOVA Procurement Bridge", docs_url=None, redoc_url=None)
 bearer = HTTPBearer(auto_error=False)
 _hits: dict[str, deque[float]] = defaultdict(deque)
+_login_hits: dict[str, deque[float]] = defaultdict(deque)
 
 
 @app.middleware("http")
@@ -206,8 +207,20 @@ async def accounts_bootstrap(request: Request, response: Response):
     return {"user": user, "message": "تم إنشاء مدير الحسابات الأول."}
 
 
+def guard_accounts_login(request: Request):
+    now = time.monotonic()
+    key = request.client.host if request.client else "unknown"
+    bucket = _login_hits[key]
+    while bucket and now - bucket[0] > 900:
+        bucket.popleft()
+    if len(bucket) >= 10:
+        raise HTTPException(status_code=429, detail="محاولات دخول كثيرة؛ حاول بعد 15 دقيقة.")
+    bucket.append(now)
+
+
 @app.post("/api/accounts/login")
 async def accounts_login(request: Request, response: Response):
+    guard_accounts_login(request)
     data = await request.json()
     user = accounts.verify_user(str(data.get("username", "")), str(data.get("password", "")))
     if not user:
