@@ -15,7 +15,7 @@ Open forwarded port 8080. Enter the Codespaces secret NOVA_BRIDGE_API_TOKEN in t
 ## Workflows
 
 The specialist tools cover quotation analysis, negotiation planning, PO drafting, supplier follow-up, inventory review and demand forecasting. Inventory and demand forecasting are two task types handled by one combined agent. RFQ creation and supplier categorization belong to NOVA Platform, not to a separate agent. The API validates each typed request and routes it through the Procurement Manager.
-The authenticated /api/rfq-team/start endpoint starts the manager-led lifecycle and returns the six logical agent states. Specialists remain in a waiting state until the required source data exists; the system must not invent missing quotes, inventory or PO information.
+The authenticated /api/rfq-team/start endpoint starts the manager-led lifecycle and returns the six logical agent states. Each status is tied to its real dependency and is not displayed as completed until the corresponding specialist has source data and returns a result. Specialists remain in a waiting state until the required source data exists; the system must not invent missing quotes, inventory or PO information.
 
 ## Security boundary
 
