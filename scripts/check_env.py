@@ -7,6 +7,8 @@ from __future__ import annotations
 import os
 import sys
 
+from dotenv import load_dotenv
+
 SEED_VARIABLES = [
     "NOVA_PROCUREMENT_MANAGER_SEED",
     "NOVA_QUOTATION_ANALYSIS_SEED",
@@ -61,6 +63,7 @@ def validate_environment(environ: dict[str, str]) -> list[str]:
 
 
 if __name__ == "__main__":
+    load_dotenv()
     problems = validate_environment(dict(os.environ))
     if problems:
         print("NOVA configuration is incomplete:")
