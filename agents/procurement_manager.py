@@ -6,6 +6,8 @@ from uagents import Agent, Context
 from agents.procurement_protocol import (
     QuotationAnalysisRequest,
     QuotationAnalysisResponse,
+    RFQPreparationRequest,
+    RFQPreparationResponse,
     SupplierResearchRequest,
     SupplierResearchResponse,
 )
@@ -18,6 +20,7 @@ if not MANAGER_SEED:
 
 SUPPLIER_RESEARCH_ADDRESS = os.getenv("NOVA_SUPPLIER_RESEARCH_ADDRESS", "").strip()
 QUOTATION_ANALYSIS_ADDRESS = os.getenv("NOVA_QUOTATION_ANALYSIS_ADDRESS", "").strip()
+RFQ_AGENT_ADDRESS = os.getenv("NOVA_RFQ_AGENT_ADDRESS", "").strip()
 
 procurement_manager = Agent(
     name="nova_procurement_manager",
@@ -37,6 +40,7 @@ async def startup(ctx: Context):
     ctx.logger.info(
         f"Quotation Analysis route configured: {bool(QUOTATION_ANALYSIS_ADDRESS)}"
     )
+    ctx.logger.info(f"RFQ route configured: {bool(RFQ_AGENT_ADDRESS)}")
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -108,6 +112,82 @@ async def return_supplier_research(
     await ctx.send(requester, msg)
     ctx.storage.remove(key)
     ctx.logger.info(f"Returned supplier research response {msg.request_id}")
+
+
+@procurement_manager.on_message(model=RFQPreparationRequest)
+async def route_rfq_preparation(
+    ctx: Context, sender: str, msg: RFQPreparationRequest
+):
+    if not RFQ_AGENT_ADDRESS:
+        await ctx.send(
+            sender,
+            RFQPreparationResponse(
+                request_id=msg.request_id,
+                status="route_not_configured",
+                subject="",
+                draft_body="RFQ Agent address is not configured.",
+                checklist=[],
+            ),
+        )
+        return
+
+    if (
+        not msg.request_id.strip()
+        or not msg.material.strip()
+        or not msg.specification.strip()
+        or msg.quantity <= 0
+        or not msg.unit.strip()
+        or not msg.delivery_location.strip()
+        or not msg.response_deadline.strip()
+    ):
+        await ctx.send(
+            sender,
+            RFQPreparationResponse(
+                request_id=msg.request_id or "invalid",
+                status="invalid_request",
+                subject="",
+                draft_body="Required RFQ fields are missing or invalid.",
+                checklist=[],
+            ),
+        )
+        return
+
+    key = f"rfq_requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            RFQPreparationResponse(
+                request_id=msg.request_id,
+                status="duplicate_request_id",
+                subject="",
+                draft_body="This RFQ request ID is already being processed.",
+                checklist=[],
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
+    await ctx.send(RFQ_AGENT_ADDRESS, msg)
+    ctx.logger.info(f"Forwarded RFQ preparation request {msg.request_id}")
+
+
+@procurement_manager.on_message(model=RFQPreparationResponse)
+async def return_rfq_preparation(
+    ctx: Context, sender: str, msg: RFQPreparationResponse
+):
+    if not RFQ_AGENT_ADDRESS or sender != RFQ_AGENT_ADDRESS:
+        ctx.logger.warning("Ignored RFQ response from an untrusted sender.")
+        return
+
+    key = f"rfq_requester:{msg.request_id}"
+    if not ctx.storage.has(key):
+        ctx.logger.warning(f"No requester found for RFQ {msg.request_id}")
+        return
+
+    requester = ctx.storage.get(key)
+    await ctx.send(requester, msg)
+    ctx.storage.remove(key)
+    ctx.logger.info(f"Returned RFQ draft {msg.request_id}")
 
 
 @procurement_manager.on_message(model=QuotationAnalysisRequest)
