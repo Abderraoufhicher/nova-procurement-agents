@@ -97,9 +97,16 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <div id="poAdmin" hidden><h4>2. استيراد أمر شراء معتمد وربطه بالمورد</h4>
 <label>المورد المسجل</label><select id="poSupplier"></select>
 <div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-<div><label>رقم أمر الشراء PO</label><input id="financePORef"></div>
+<div><label>رقم أمر الشراء PO</label><input id="financePORef" required maxlength="80"></div>
+<div><label>مرجع طلب الشراء PR</label><input id="financePOPR" placeholder="PR-..." required></div>
 <div><label>العملة</label><select id="financePOCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>OMR</option><option>DZD</option></select></div>
-<div><label>مرجع اعتماد بشري</label><input id="financePOApproval"></div>
+<div><label>مرجع عرض السعر</label><input id="financePOQuote"></div>
+<div><label>مرجع اعتماد بشري</label><input id="financePOApproval" required></div>
+<div><label>تاريخ PO</label><input id="financePODate" type="date"></div>
+<div><label>تاريخ التسليم</label><input id="financeDeliveryDate" type="date"></div>
+<div><label>موقع التسليم</label><input id="financeDeliveryLocation"></div>
+<div><label>شروط الدفع</label><input id="financePaymentTerms"></div>
+<div><label>Incoterms</label><input id="financeIncoterms" placeholder="EXW / FOB / CIF"></div>
 </div>
 <label>بنود PO بصيغة JSON (رمز الصنف، الوصف، الكمية، سعر الوحدة)</label>
 <textarea id="financePOLines" rows="5">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100}]</textarea>
@@ -318,7 +325,7 @@ $("saveSupplier").onclick=async()=>{try{
 }catch(e){$("supplierStatus").textContent=e.message}};
 $("importFinancePO").onclick=async()=>{try{
   const lines=JSON.parse($("financePOLines").value);if(!Array.isArray(lines))throw Error("بنود PO يجب أن تكون قائمة JSON");
-  const data={po_reference:$("financePORef").value,supplier_id:$("poSupplier").value,currency:$("financePOCurrency").value,approval_reference:$("financePOApproval").value,lines,source:"approved_human_import"};
+  const data={po_reference:$("financePORef").value,pr_reference:$("financePOPR").value,supplier_id:$("poSupplier").value,currency:$("financePOCurrency").value,approval_reference:$("financePOApproval").value,quotation_reference:$("financePOQuote").value,po_date:$("financePODate").value,delivery_date:$("financeDeliveryDate").value,delivery_location:$("financeDeliveryLocation").value,payment_terms:$("financePaymentTerms").value,incoterms:$("financeIncoterms").value,lines,source:"approved_human_import"};
   const d=await accountRequest("/api/accounts/purchase-orders/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
   $("poImportStatus").textContent="تم ربط أمر الشراء "+d.purchase_order.po_reference+" بالمورد "+d.purchase_order.supplier_legal_name+" — الإجمالي "+d.purchase_order.po_total+" "+d.purchase_order.currency;await refreshFinanceIntegration();
 }catch(e){$("poImportStatus").textContent=e.message}};
