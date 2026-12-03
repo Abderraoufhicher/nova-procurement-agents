@@ -189,10 +189,18 @@ def dashboard(role):
                 "overdue_purchase_requests":len(overdue_pr),"alerts":alerts,
                 "recent_purchase_requests":prs[:30]}
     reports = accounts.accounts_reports()
-    return {"role":role,"invoices_total":len(invoices),
-            "pending_invoices":len(pending),"overdue_invoices":len(overdue_invoices),
-            "alerts":alerts,"financial_reports":reports,"recent_invoices":invoices[:30],
-            "purchase_requests_total":len(prs)}
+    result = {"role":role,"invoices_total":len(invoices),
+              "pending_invoices":len(pending),"overdue_invoices":len(overdue_invoices),
+              "alerts":alerts,"financial_reports":reports,"recent_invoices":invoices[:30],
+              "purchase_requests_total":len(prs)}
+    if role == "accounts_manager":
+        result.update({
+            "open_purchase_requests":sum(x["status"] in ("submitted","under_review") for x in prs),
+            "approved_purchase_requests":sum(x["status"]=="approved" for x in prs),
+            "overdue_purchase_requests":len(overdue_pr),
+            "recent_purchase_requests":prs[:30],
+        })
+    return result
 
 
 def audit_events(limit=500):
