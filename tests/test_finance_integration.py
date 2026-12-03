@@ -145,5 +145,23 @@ class FinanceIntegrationTests(unittest.TestCase):
                 lines=[{"item_code":"X","quantity":1,"unit_price":1}],
             )
 
+    def test_invoice_matches_discounted_po_net_unit_price(self):
+        supplier = finance_integration.register_supplier(legal_name="Discount Supplier LLC", actor="manager", currency="AED")
+        finance_integration.import_purchase_order(
+            po_reference="PO-DISC-01", supplier_id=supplier["supplier_id"], currency="AED",
+            approval_reference="APP-DISC-01", actor="manager",
+            lines=[{"item_code":"X","quantity":10,"unit_price":100,"discount_rate":10,"tax_rate":5}],
+        )
+        invoice = accounts.save_invoice(content=b"%PDF-1.4\\ntest",content_type="application/pdf",
+            original_name="discount.pdf",supplier_name="Discount Supplier LLC",invoice_number="INV-DISC-01",
+            po_reference="PO-DISC-01",invoice_date="2026-12-01",due_date="2027-01-01",
+            currency="AED",subtotal=900,tax_amount=45,tax_rate=5,total_amount=945)
+        finance_integration.link_invoice_to_po(invoice["invoice_id"],"clerk")
+        accounts.add_grn_line(po_reference="PO-DISC-01",item_code="X",received_quantity=10,
+            grn_reference="GRN-DISC-01",received_date="2026-12-02",actor="store")
+        result=accounts.set_invoice_lines(invoice["invoice_id"],[{"item_code":"X","quantity":10,"unit_price":90}],"clerk")
+        self.assertTrue(result["matched"])
+        self.assertEqual(result["lines"][0]["po_effective_unit_price"],90)
+
 if __name__ == "__main__":
     unittest.main()
