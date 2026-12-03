@@ -52,9 +52,15 @@ def _init(db):
     if "revision_no" not in meta_columns: db.execute("ALTER TABLE finance_po_meta ADD COLUMN revision_no INTEGER NOT NULL DEFAULT 1")
     for name in ("pr_reference","quotation_reference","po_date","delivery_date","delivery_location","payment_terms","incoterms"):
         if name not in meta_columns: db.execute(f"ALTER TABLE finance_po_meta ADD COLUMN {name} TEXT NOT NULL DEFAULT \"\"")
+    for name, definition in {"discount_amount":"REAL NOT NULL DEFAULT 0","shipping_cost":"REAL NOT NULL DEFAULT 0",
+                             "tax_rate":"REAL NOT NULL DEFAULT 0","tax_amount":"REAL NOT NULL DEFAULT 0",
+                             "grand_total":"REAL NOT NULL DEFAULT 0"}.items():
+        if name not in meta_columns: db.execute(f"ALTER TABLE finance_po_meta ADD COLUMN {name} {definition}")
     line_columns = {r["name"] for r in db.execute("PRAGMA table_info(po_lines)")}
     for name in ("unit", "specification"):
         if name not in line_columns: db.execute(f"ALTER TABLE po_lines ADD COLUMN {name} TEXT NOT NULL DEFAULT \"\"")
+    for name in ("discount_rate","tax_rate","line_subtotal","line_tax","line_total"):
+        if name not in line_columns: db.execute(f"ALTER TABLE po_lines ADD COLUMN {name} REAL NOT NULL DEFAULT 0")
     db.executescript("""
     CREATE TABLE IF NOT EXISTS purchase_order_events (
       event_id TEXT PRIMARY KEY, po_reference TEXT NOT NULL, event TEXT NOT NULL,
@@ -117,7 +123,7 @@ def list_suppliers(active_only=True):
 
 
 def import_purchase_order(*, po_reference, supplier_id, currency, approval_reference,
-                          lines, actor, source="manual", pr_reference="", quotation_reference="", po_date="", delivery_date="", delivery_location="", payment_terms="", incoterms=""):
+                          lines, actor, source="manual", pr_reference="", quotation_reference="", po_date="", delivery_date="", delivery_location="", payment_terms="", incoterms="", discount_amount=0, shipping_cost=0, tax_rate=0):
     po_reference = _clean(po_reference, "رقم أمر الشراء", 80)
     currency = _clean(currency, "العملة", 3).upper()
     approval_reference = _clean(approval_reference, "مرجع اعتماد PO", 120)
