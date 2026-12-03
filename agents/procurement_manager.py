@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from uagents import Agent, Context
 
 from agents.procurement_protocol import (
+    NegotiationPlanRequest,
+    NegotiationPlanResponse,
     QuotationAnalysisRequest,
     QuotationAnalysisResponse,
     RFQPreparationRequest,
@@ -22,6 +24,7 @@ if not MANAGER_SEED:
 SUPPLIER_RESEARCH_ADDRESS = os.getenv("NOVA_SUPPLIER_RESEARCH_ADDRESS", "").strip()
 QUOTATION_ANALYSIS_ADDRESS = os.getenv("NOVA_QUOTATION_ANALYSIS_ADDRESS", "").strip()
 RFQ_AGENT_ADDRESS = os.getenv("NOVA_RFQ_AGENT_ADDRESS", "").strip()
+NEGOTIATION_AGENT_ADDRESS = os.getenv("NOVA_NEGOTIATION_AGENT_ADDRESS", "").strip()
 
 procurement_manager = Agent(
     name="nova_procurement_manager",
@@ -42,6 +45,7 @@ async def startup(ctx: Context):
         f"Quotation Analysis route configured: {bool(QUOTATION_ANALYSIS_ADDRESS)}"
     )
     ctx.logger.info(f"RFQ route configured: {bool(RFQ_AGENT_ADDRESS)}")
+    ctx.logger.info(f"Negotiation route configured: {bool(NEGOTIATION_AGENT_ADDRESS)}")
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -118,6 +122,87 @@ async def return_supplier_research(
     await ctx.send(requester, msg)
     ctx.storage.remove(key)
     ctx.logger.info(f"Returned supplier research response {msg.request_id}")
+
+
+@procurement_manager.on_message(model=NegotiationPlanRequest)
+async def route_negotiation_plan(
+    ctx: Context, sender: str, msg: NegotiationPlanRequest
+):
+    if not NEGOTIATION_AGENT_ADDRESS:
+        await ctx.send(
+            sender,
+            NegotiationPlanResponse(
+                request_id=msg.request_id,
+                status="route_not_configured",
+                price_gap_percent=0.0,
+                suggested_counteroffer=0.0,
+                draft_message="Negotiation Agent address is not configured.",
+                review_notes=[],
+            ),
+        )
+        return
+
+    if (
+        not msg.request_id.strip()
+        or not msg.supplier_name.strip()
+        or not msg.currency.strip()
+        or not math.isfinite(msg.current_unit_price)
+        or not math.isfinite(msg.target_unit_price)
+        or not math.isfinite(msg.quantity)
+        or msg.current_unit_price <= 0
+        or msg.target_unit_price < 0
+        or msg.quantity <= 0
+    ):
+        await ctx.send(
+            sender,
+            NegotiationPlanResponse(
+                request_id=msg.request_id or "invalid",
+                status="invalid_request",
+                price_gap_percent=0.0,
+                suggested_counteroffer=0.0,
+                draft_message="Supplier, currency, positive quantity and valid prices are required.",
+                review_notes=[],
+            ),
+        )
+        return
+
+    key = f"negotiation_requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            NegotiationPlanResponse(
+                request_id=msg.request_id,
+                status="duplicate_request_id",
+                price_gap_percent=0.0,
+                suggested_counteroffer=0.0,
+                draft_message="This negotiation request ID is already being processed.",
+                review_notes=[],
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
+    await ctx.send(NEGOTIATION_AGENT_ADDRESS, msg)
+    ctx.logger.info(f"Forwarded negotiation plan request {msg.request_id}")
+
+
+@procurement_manager.on_message(model=NegotiationPlanResponse)
+async def return_negotiation_plan(
+    ctx: Context, sender: str, msg: NegotiationPlanResponse
+):
+    if not NEGOTIATION_AGENT_ADDRESS or sender != NEGOTIATION_AGENT_ADDRESS:
+        ctx.logger.warning("Ignored negotiation response from an untrusted sender.")
+        return
+
+    key = f"negotiation_requester:{msg.request_id}"
+    if not ctx.storage.has(key):
+        ctx.logger.warning(f"No requester found for negotiation request {msg.request_id}")
+        return
+
+    requester = ctx.storage.get(key)
+    await ctx.send(requester, msg)
+    ctx.storage.remove(key)
+    ctx.logger.info(f"Returned negotiation plan {msg.request_id}")
 
 
 @procurement_manager.on_message(model=RFQPreparationRequest)
