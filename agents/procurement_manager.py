@@ -684,5 +684,131 @@ async def return_quotation_analysis(
     ctx.logger.info(f"Returned quotation analysis {msg.request_id}")
 
 
+# Synchronous query handlers used only by the authenticated browser bridge.
+# Existing on_message handlers remain available for native agent-to-agent traffic.
+async def _query_specialist(ctx, address, message, response_type, fallback):
+    if not address:
+        return fallback("route_not_configured")
+    try:
+        response, _status = await ctx.send_and_receive(
+            address, message, response_type=response_type, timeout=60
+        )
+        if response is None:
+            return fallback("specialist_timeout")
+        return response
+    except Exception:
+        ctx.logger.exception("Specialist query failed")
+        return fallback("specialist_unavailable")
+
+
+@procurement_manager.on_query(model=SupplierResearchRequest, replies={SupplierResearchResponse})
+async def query_supplier_research(ctx: Context, sender: str, msg: SupplierResearchRequest):
+    response = await _query_specialist(
+        ctx, SUPPLIER_RESEARCH_ADDRESS, msg, SupplierResearchResponse,
+        lambda status: SupplierResearchResponse(
+            request_id=msg.request_id, status=status,
+            summary="Supplier research is unavailable; no supplier has been verified.",
+            suppliers=[],
+        ),
+    )
+    await ctx.send(sender, response)
+
+
+@procurement_manager.on_query(model=QuotationAnalysisRequest, replies={QuotationAnalysisResponse})
+async def query_quotation_analysis(ctx: Context, sender: str, msg: QuotationAnalysisRequest):
+    response = await _query_specialist(
+        ctx, QUOTATION_ANALYSIS_ADDRESS, msg, QuotationAnalysisResponse,
+        lambda status: QuotationAnalysisResponse(
+            request_id=msg.request_id, status=status,
+            summary="Quotation Analysis Agent did not return a result.",
+            ranked_quotations=[],
+        ),
+    )
+    await ctx.send(sender, response)
+
+
+@procurement_manager.on_query(model=RFQPreparationRequest, replies={RFQPreparationResponse})
+async def query_rfq_preparation(ctx: Context, sender: str, msg: RFQPreparationRequest):
+    response = await _query_specialist(
+        ctx, RFQ_AGENT_ADDRESS, msg, RFQPreparationResponse,
+        lambda status: RFQPreparationResponse(
+            request_id=msg.request_id, status=status, subject="",
+            draft_body="RFQ Agent did not return a result.", checklist=[],
+        ),
+    )
+    await ctx.send(sender, response)
+
+
+@procurement_manager.on_query(model=NegotiationPlanRequest, replies={NegotiationPlanResponse})
+async def query_negotiation_plan(ctx: Context, sender: str, msg: NegotiationPlanRequest):
+    response = await _query_specialist(
+        ctx, NEGOTIATION_AGENT_ADDRESS, msg, NegotiationPlanResponse,
+        lambda status: NegotiationPlanResponse(
+            request_id=msg.request_id, status=status, price_gap_percent=0.0,
+            suggested_counteroffer=0.0,
+            draft_message="Negotiation Agent did not return a result.", review_notes=[],
+        ),
+    )
+    await ctx.send(sender, response)
+
+
+@procurement_manager.on_query(model=PurchaseOrderDraftRequest, replies={PurchaseOrderDraftResponse})
+async def query_purchase_order_draft(ctx: Context, sender: str, msg: PurchaseOrderDraftRequest):
+    response = await _query_specialist(
+        ctx, PURCHASE_ORDER_AGENT_ADDRESS, msg, PurchaseOrderDraftResponse,
+        lambda status: PurchaseOrderDraftResponse(
+            request_id=msg.request_id, status=status, draft_reference="",
+            draft_text="PO Agent did not return a result.", total_value=0.0,
+            currency=msg.currency, approval_required=True, release_allowed=False,
+            review_checks=["Human approval is mandatory before release."],
+        ),
+    )
+    # Enforce the financial safety boundary at the manager, too.
+    response.approval_required = True
+    response.release_allowed = False
+    await ctx.send(sender, response)
+
+
+@procurement_manager.on_query(model=FollowUpUpdateRequest, replies={FollowUpUpdateResponse})
+async def query_follow_up(ctx: Context, sender: str, msg: FollowUpUpdateRequest):
+    response = await _query_specialist(
+        ctx, FOLLOW_UP_AGENT_ADDRESS, msg, FollowUpUpdateResponse,
+        lambda status: FollowUpUpdateResponse(
+            request_id=msg.request_id, po_reference=msg.po_reference,
+            status=status, alert="", summary="Follow-up Agent did not return a result.",
+            next_action="Check the Follow-up Agent configuration and retry.",
+        ),
+    )
+    await ctx.send(sender, response)
+
+
+@procurement_manager.on_query(model=InventoryUpdateRequest, replies={InventoryUpdateResponse})
+async def query_inventory(ctx: Context, sender: str, msg: InventoryUpdateRequest):
+    response = await _query_specialist(
+        ctx, INVENTORY_AGENT_ADDRESS, msg, InventoryUpdateResponse,
+        lambda status: InventoryUpdateResponse(
+            request_id=msg.request_id, item_code=msg.item_code, status=status,
+            on_hand=msg.on_hand, reorder_required=False,
+            suggested_reorder_quantity=0.0, alert="Inventory Agent did not return a result.",
+        ),
+    )
+    await ctx.send(sender, response)
+
+
+@procurement_manager.on_query(model=DemandForecastRequest, replies={DemandForecastResponse})
+async def query_demand_forecast(ctx: Context, sender: str, msg: DemandForecastRequest):
+    response = await _query_specialist(
+        ctx, DEMAND_FORECAST_AGENT_ADDRESS, msg, DemandForecastResponse,
+        lambda status: DemandForecastResponse(
+            request_id=msg.request_id, material=msg.material, status=status,
+            average_monthly_consumption=0.0, estimated_lead_time_demand=0.0,
+            reorder_point=0.0, suggested_replenishment=0.0, unit=msg.unit,
+            explanation="Demand Forecast Agent did not return a result.",
+        ),
+    )
+    await ctx.send(sender, response)
+
+
+
 if __name__ == "__main__":
     procurement_manager.run()
