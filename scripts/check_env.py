@@ -50,6 +50,12 @@ def validate_environment(environ: dict[str, str]) -> list[str]:
     token = environ.get("NOVA_BRIDGE_API_TOKEN", "").strip()
     if len(token) < 32 or token.lower().startswith(PLACEHOLDER_PREFIXES):
         errors.append("NOVA_BRIDGE_API_TOKEN must be a private random value of at least 32 characters")
+    session_secret = environ.get("NOVA_ACCOUNTS_SESSION_SECRET", "").strip()
+    if len(session_secret) < 32 or session_secret.lower().startswith(PLACEHOLDER_PREFIXES):
+        errors.append("NOVA_ACCOUNTS_SESSION_SECRET must be a private random value of at least 32 characters")
+    bootstrap_key = environ.get("NOVA_ACCOUNTS_BOOTSTRAP_KEY", "").strip()
+    if len(bootstrap_key) < 24 or bootstrap_key.lower().startswith(PLACEHOLDER_PREFIXES):
+        errors.append("NOVA_ACCOUNTS_BOOTSTRAP_KEY must be a private random value of at least 24 characters")
     return errors
 
 
