@@ -1,35 +1,34 @@
 # NOVA Procurement Workspace
 
-## What this first UI release does
+The workspace is served by the authenticated API bridge from the same origin.
 
-The browser workspace lives at `web/index.html`. It is a static, dependency-free page and can be opened directly from GitHub or served from a Codespace. It provides:
+## Start
 
-- Request templates for all eight specialist workflows.
-- Editable JSON matching the message models in `agents/procurement_protocol.py`.
-- JSON syntax validation and a required `request_id` check.
-- Copy/download of request JSON.
-- A response JSON area for formatting and human review.
-
-## Important boundary
-
-This release is a request composer and response reviewer, **not a live agent console**. It does not send network requests, connect to Agentverse, store credentials, or persist user data. The supplier search provider is still not configured. The interface deliberately does not expose a public endpoint or embed an API token.
-
-## Open in browser
-
-1. Open [web/index.html](../web/index.html) in the repository.
-2. Use the GitHub file preview or download/open the file in a browser.
-3. Choose a workflow, edit the JSON, and validate it.
-4. Copy or download the request JSON. Do not paste seed phrases, API keys, or other secrets into it.
-5. Paste an agent response into the review area to format it for inspection.
-
-For a served preview inside Codespaces, open a terminal in the Codespace and run:
+In a configured Codespace, run:
 
 ```bash
-python -m http.server 8000 --directory web
+uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
 ```
 
-Then use the Codespaces Ports panel to open port 8000. This is a static page; it does not require Python packages or local installation on the user's device.
+Open forwarded port 8080. Enter the Codespaces secret `NOVA_BRIDGE_API_TOKEN` in the password field; it is not persisted by the page.
 
-## Next integration milestone
+## Workflows
 
-A live console requires a private bridge service running alongside the agents. Before enabling it, implement authentication, strict request-model validation, rate limiting, origin restrictions, timeouts, request correlation, audit logging, and a human approval gate. Store bridge credentials only in Codespaces secrets. Never expose a bridge token in this static HTML or in a public repository. No PO release or supplier commitment may be automated.
+The UI supports supplier discovery, quotation analysis, RFQ preparation, negotiation planning, PO drafting, follow-up, inventory updates and demand forecasting. It validates JSON and sends the typed request to the matching route at `/api/tasks/{workflow}`. The API validates the matching uAgents model and queries the Procurement Manager.
+
+## Security boundary
+
+- Use HTTPS and keep the Codespaces forwarded port private.
+- Configure a random bridge token of at least 32 characters as a Codespaces secret.
+- The token is sent in an Authorization bearer header and is never written to localStorage/sessionStorage.
+- The bridge limits request size, per-IP request rate and manager query time.
+- Never place agent seeds or API credentials in the UI.
+- PO responses are forced to `approval_required=true` and `release_allowed=false`.
+
+## Supplier data
+
+Public web search results are discovery leads, not verified suppliers. Each result carries a source URL, retrieval timestamp and explicit unverified status. Independently validate the company, certificates/MTC, stock, contacts and delivery before use.
+
+## Current limitations
+
+A successful GitHub Actions run is not a live Agentverse test. The user must configure private seeds, register each agent's mailbox, supply agent addresses and run the Codespace processes. Durable audit logs, user accounts/roles, database-backed procurement history and a formal approval workflow are not yet implemented.
