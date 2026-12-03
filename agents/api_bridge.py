@@ -1,18 +1,19 @@
 """Authenticated browser-to-uAgents bridge for NOVA Procurement.
 
-Run with: uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
-Serve the static workspace and API from the same origin. Never expose the
-bridge token in HTML, query strings, logs, or repository files.
+Run: uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
+The workspace and API are served from the same origin.
 """
 from __future__ import annotations
 
 import hmac
+import json
 import os
 import time
 from collections import defaultdict, deque
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request\nfrom fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from uagents.envelope import Envelope
@@ -57,9 +58,7 @@ async def request_size_guard(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         length = request.headers.get("content-length")
         if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
-            return __import__("starlette.responses").responses.JSONResponse(
-                {"detail": "Request body too large."}, status_code=413
-            )
+            return JSONResponse({"detail": "Request body too large."}, status_code=413)
     return await call_next(request)
 
 
@@ -109,7 +108,6 @@ async def submit_task(
     if len(raw) > MAX_BODY_BYTES:
         raise HTTPException(status_code=413, detail="Request body too large.")
     try:
-        import json
         payload = json.loads(raw)
         if not isinstance(payload, dict):
             raise ValueError("JSON object required")
@@ -130,7 +128,6 @@ async def submit_task(
 
     if isinstance(envelope, Envelope):
         try:
-            import json
             return json.loads(envelope.decode_payload())
         except Exception as exc:
             raise HTTPException(status_code=502, detail="Manager returned an unreadable response.") from exc
@@ -141,5 +138,4 @@ async def submit_task(
     raise HTTPException(status_code=502, detail="Manager returned an unsupported response.")
 
 
-# Serve the workspace from the same origin as the API to avoid permissive CORS.
 app.mount("/", StaticFiles(directory="web", html=True), name="workspace")
