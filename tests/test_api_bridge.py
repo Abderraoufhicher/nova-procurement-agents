@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from agents import api_bridge
+from agents import api_bridge, accounts
 
 
 class ApiBridgeTests(unittest.TestCase):
@@ -18,10 +18,21 @@ class ApiBridgeTests(unittest.TestCase):
             RATE_LIMIT=30,
         )
         self.settings.start()
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.account_settings = patch.multiple(
+            accounts, DATA_DIR=root, DB_PATH=root / "accounts.sqlite3",
+            SESSION_SECRET="S" * 48,
+        )
+        self.account_settings.start()
+        self.account_user = accounts.create_user("test-manager", "a-very-long-test-password", "accounts_manager")
+        self.account_cookie = accounts.create_session(self.account_user)
         self.client = TestClient(api_bridge.app)
 
     def tearDown(self):
         self.client.close()
+        self.account_settings.stop()
+        self.temp.cleanup()
         self.settings.stop()
         api_bridge._hits.clear()
 
@@ -70,7 +81,7 @@ class ApiBridgeTests(unittest.TestCase):
             with patch.multiple(accounts, DATA_DIR=root, DB_PATH=root / "accounts.sqlite3"):
                 response = self.client.post(
                     "/api/accounts/invoices",
-                    headers=self.headers(),
+                    headers={"Cookie": "nova_accounts_session=" + self.account_cookie},
                     data={
                         "supplier_name": "Steel Supplier",
                         "invoice_number": "INV-LARGE-1",
