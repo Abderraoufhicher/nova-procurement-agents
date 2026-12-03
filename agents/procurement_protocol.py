@@ -8,6 +8,9 @@ class SupplierCandidate(Model):
     website: str
     contact_email: str
     notes: str
+    source_url: str = ""
+    retrieved_at: str = ""
+    verification_status: str = "unverified"
 
 
 class SupplierResearchRequest(Model):
