@@ -6,7 +6,7 @@
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--line:#26364b;--muted:#9aabc0;--text:#edf4fc;--accent:#d6a84f;--ok:#55c69a;--bad:#ff817d}
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#101b2c,#09111d 65%);color:var(--text);font:15px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{padding:26px max(20px,calc((100% - 1120px)/2));border-bottom:1px solid var(--line);background:#101a2a}
+header{padding:26px max(20px,calc((100% - 1120px)/2));border-bottom:1px solid var(--line);background:#101a2a}.header-top{display:flex;align-items:center;justify-content:space-between;gap:18px}.language-picker{display:flex;align-items:center;gap:8px;white-space:nowrap}.language-picker select{width:auto;min-width:130px;padding:8px 10px;font:inherit}
 h1{margin:0;font-size:25px}header p{margin:5px 0 0;color:var(--muted)}
 main{max-width:1120px;margin:26px auto;padding:0 18px;display:grid;grid-template-columns:260px 1fr;gap:18px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
@@ -15,14 +15,14 @@ h2{font-size:18px;margin:0 0 12px}.hint{color:var(--muted);font-size:13px;margin
 label{display:block;margin:10px 0 5px;color:#d9e4f1}select,textarea,input{width:100%;border:1px solid #34465e;border-radius:9px;background:#0b1422;color:var(--text);padding:11px;font:14px/1.6 ui-monospace,monospace}
 textarea{min-height:280px;direction:ltr;text-align:left;resize:vertical}#response{min-height:170px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.workspace-shortcuts{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}.workspace-shortcuts button{min-height:44px;padding:10px 16px;font-weight:700}button.action{border:1px solid #52657e;border-radius:9px;padding:9px 14px;background:#22354c;color:white;cursor:pointer;font:inherit}button.primary{background:#b48635;color:#111827;border-color:#d6a84f;font-weight:700}
+body[dir="ltr"] nav button{text-align:left}.workspace-shortcuts{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}.workspace-shortcuts button{min-height:44px;padding:10px 16px;font-weight:700}button.action{border:1px solid #52657e;border-radius:9px;padding:9px 14px;background:#22354c;color:white;cursor:pointer;font:inherit}button.primary{background:#b48635;color:#111827;border-color:#d6a84f;font-weight:700}
 .notice{border:1px solid #7b6030;background:#332916;color:#f5dfb1;padding:12px;border-radius:10px;margin:0 0 16px}
 .status{min-height:24px;color:var(--ok);font-size:13px}.bad{color:var(--bad)}.small{font-size:12px;color:var(--muted)}
 footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);font-size:12px}
-@media(max-width:760px){main{grid-template-columns:1fr}nav{grid-template-columns:repeat(2,minmax(0,1fr))}header{padding:20px}}
+@media(max-width:760px){main{grid-template-columns:1fr}nav{grid-template-columns:repeat(2,minmax(0,1fr))}header{padding:20px}.header-top{align-items:flex-start;flex-direction:column}.language-picker{width:100%;justify-content:flex-start}}
 </style></head>
 <body>
-<header><h1>NOVA <span style="color:var(--accent)">/</span> مساحة المشتريات الذكية</h1><p>لوحة إعداد ومراجعة الطلبات — Procurement Workspace</p></header>
+<header><div class="header-top"><div><h1>NOVA <span style="color:var(--accent)">/</span> مساحة المشتريات الذكية</h1><p>لوحة إعداد ومراجعة الطلبات — Procurement Workspace</p></div><label class="language-picker" for="languageSelect"><span data-i18n="languageLabel">اللغة</span><select id="languageSelect" aria-label="اختر لغة المنصة"><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option></select></label></div></header>
 <main>
 <aside class="panel"><h2>الوكلاء والمهام</h2><p class="hint">اختر المهمة لتحميل نموذج مطابق لبروتوكول الرسائل.</p><nav id="nav"></nav></aside>
 <section class="panel">
@@ -380,4 +380,153 @@ $("adminRefresh").onclick=loadAdminWorkspace;
 $("excelExport").onclick=async()=>{try{await downloadAdminFile("/api/admin/export.xlsx","nova-workspace-export.xlsx")}catch(e){$("backupHint").textContent=e.message}};
 $("encryptedBackup").onclick=async()=>{try{await downloadAdminFile("/api/admin/backup","nova-encrypted-backup.novabackup");$("backupHint").textContent="تم تنزيل نسخة مشفّرة. احتفظ بها ومفتاح التشفير في مكانين آمنين منفصلين."}catch(e){$("backupHint").textContent=e.message}};
 initAccounts();
+
+/* NOVA multilingual interface: Arabic, English and French. */
+const NOVA_I18N = {
+ar: {
+ languageLabel:"اللغة"
+},
+en: {
+"اللغة":"Language","NOVA / مساحة المشتريات الذكية":"NOVA / Smart Procurement Platform",
+"لوحة إعداد ومراجعة الطلبات — Procurement Workspace":"Order Preparation and Review — Procurement Workspace",
+"الوكلاء والمهام":"Agents and Tasks","اختر المهمة لتحميل نموذج مطابق لبروتوكول الرسائل.":"Select a task to load a template matching the messaging protocol.",
+"فتح الحسابات والفواتير":"Open Accounts & Invoices","فتح أوامر الشراء PO":"Open Purchase Orders (PO)",
+"وضع آمن — إعداد ومراجعة فقط.":"Safe mode — preparation and review only.",
+"الاتصال متاح عبر بوابة API محمية عند تشغيلها مع مدير المشتريات. أدخل رمز البوابة في الحقل أدناه؛ لا تحفظه الصفحة. أوامر الشراء تبقى مسودات وتتطلب موافقة بشرية.":"Connection is available through a protected API gateway when the Procurement Manager is running. Enter the gateway token below; this page does not store it. Purchase orders remain drafts and require human approval.",
+"بحث الموردين":"Supplier Search","أدخل البيانات ثم انسخ JSON لاستخدامه في قناة الوكيل بعد تفعيل الربط الآمن.":"Enter the details, then copy the JSON for use with the agent after secure connection is enabled.",
+"رمز الاتصال السري (Codespaces Secret)":"Gateway token (Codespaces Secret)","ألصق NOVA_BRIDGE_API_TOKEN هنا — لا تشاركه مع أحد":"Paste NOVA_BRIDGE_API_TOKEN here — never share it",
+"يُرسل الرمز في ترويسة Authorization فقط، ولا يُحفظ في المتصفح.":"The token is sent only in the Authorization header and is not stored in the browser.",
+"بيانات الطلب (JSON)":"Request data (JSON)","إرسال إلى الوكيل":"Send to Agent","تحقق من JSON":"Validate JSON","نسخ الطلب":"Copy Request","تنزيل JSON":"Download JSON","إعادة النموذج":"Reset Form",
+"مراجعة نتيجة الوكيل":"Review Agent Response","الصق هنا رد الوكيل بصيغة JSON لمراجعته وتنسيقه.":"Paste the agent's JSON response here to review and format it.",
+"رد الوكيل (JSON)":"Agent response (JSON)","فحص وعرض النتيجة":"Validate and View Result","مسح":"Clear",
+"الحسابات والمالية — Accounts & Finance":"Accounts & Finance","منظومة الفواتير والمطابقة والاعتماد وجدولة المستحقات والتقارير.":"Invoices, matching, approvals, payment scheduling and reports.",
+"يستخدم قسم الحسابات حسابات موظفين مستقلة وصلاحيات منفصلة عن رمز ربط المشتريات.":"Accounts uses individual employee accounts and permissions separate from the procurement gateway token.",
+"تهيئة أول مدير للحسابات":"Set up the first Accounts Manager","مفتاح التهيئة السري":"Bootstrap Secret","اسم المستخدم":"Username","كلمة المرور (12 حرفاً على الأقل)":"Password (at least 12 characters)",
+"إنشاء مدير الحسابات":"Create Accounts Manager","تسجيل دخول موظف الحسابات":"Accounts Staff Login","كلمة المرور":"Password","دخول":"Sign in",
+"لا ينفّذ النظام أي تحويل مالي. تسجيل الدفع يعني توثيق عملية تمت خارج النظام وإدخال مرجعها.":"The system does not transfer money. Recording a payment documents a transaction completed outside the system and its reference.",
+"قسم أوامر الشراء PO محمي بالصلاحيات.":"Purchase Orders (PO) are protected by role-based permissions.",
+"لإظهار تسجيل أوامر الشراء المعتمدة، سجل الدخول بحساب يحمل صلاحية «مدير الحسابات». يمكن لموظفي المشتريات متابعة طلبات PR ومراجعتها وفق صلاحياتهم، ولا يتم منحهم صلاحيات مالية إضافية.":"To access approved purchase orders, sign in with an Accounts Manager account. Procurement staff can track and review purchase requests (PR) according to their roles; no additional financial permissions are granted.",
+"لوحة NOVA الإدارية":"NOVA Admin Dashboard","تحديث اللوحة":"Refresh Dashboard","تصدير جميع البيانات Excel":"Export All Data to Excel","إنشاء نسخة احتياطية مشفّرة":"Create Encrypted Backup",
+"الإشعارات والتنبيهات":"Notifications & Alerts","لوحة موظف المشتريات":"Purchase Officer Dashboard","إنشاء طلب شراء جديد":"Create Purchase Request",
+"عنوان الطلب / المادة":"Request Title / Material","القسم الطالب":"Requesting Department","الكمية":"Quantity","الوحدة":"Unit","تاريخ الحاجة":"Required Date","مورد مقترح (اختياري)":"Suggested Supplier (optional)","المواصفات / وصف الطلب":"Specifications / Request Description",
+"إرسال طلب الشراء للمراجعة":"Submit Purchase Request for Review","سجل طلبات الشراء":"Purchase Request Register",
+"إدارة المستخدمين والأدوار":"User & Role Management","سجل التدقيق الإداري":"Admin Audit Log","تسجيل الخروج":"Sign Out","تحديث البيانات":"Refresh Data",
+"ربط الموردين وأوامر الشراء والفواتير والمدفوعات":"Supplier, PO, Invoice & Payment Integration","سجل الموردين":"Supplier Register","الاسم القانوني للمورد":"Supplier Legal Name","رمز المورد (اختياري)":"Supplier Code (optional)","جهة الاتصال":"Contact Person","البريد الإلكتروني":"Email","الهاتف":"Phone","الرقم الضريبي":"Tax Number","العملة الأساسية":"Base Currency","شروط الدفع":"Payment Terms","العنوان":"Address","حفظ المورد":"Save Supplier",
+"استيراد أمر شراء معتمد وربطه بالمورد":"Import Approved PO and Link Supplier","المورد المسجل":"Registered Supplier","رقم أمر الشراء PO":"Purchase Order Number (PO)","مرجع طلب الشراء PR":"Purchase Request Reference (PR)","العملة":"Currency","مرجع عرض السعر":"Quotation Reference","مرجع اعتماد بشري":"Human Approval Reference","تاريخ PO":"PO Date","تاريخ التسليم":"Delivery Date","موقع التسليم":"Delivery Location","خصم PO الإجمالي":"Overall PO Discount","تكلفة الشحن":"Shipping Cost","نسبة الضريبة الافتراضية %":"Default Tax Rate %",
+"بنود PO بصيغة JSON (رمز الصنف، الوصف، الكمية، سعر الوحدة)":"PO Lines as JSON (item code, description, quantity, unit price)","استيراد PO المعتمد":"Import Approved PO",
+"تعديل أمر شراء قبل تسجيل أي استلام أو فاتورة":"Revise PO before any receipt or invoice is recorded","رقم PO":"PO Number","مرجع التعديل":"Revision Reference","سبب التعديل":"Revision Reason","البنود المعدلة بصيغة JSON":"Revised Lines (JSON)","حفظ Revision جديد":"Save New Revision",
+"ربط الفاتورة بأمر الشراء والمورد":"Link Invoice to Purchase Order and Supplier","الفاتورة":"Invoice","مطابقة المورد وPO وربط السجلات":"Match Supplier and PO; Link Records",
+"جدول الدفعات والأرصدة":"Payment Schedule & Balances","مبلغ الدفعة الجزئية":"Partial Payment Amount","تاريخ الاستحقاق":"Due Date","جدولة دفعة جزئية":"Schedule Partial Payment","الدفعة المراد تسجيلها بعد التحويل الخارجي":"Payment to Record After External Transfer","مرجع التحويل البنكي أو سند الدفع":"Bank Transfer or Payment Voucher Reference","تسجيل الدفعة المنفذة خارج النظام":"Record Payment Made Outside the System",
+"استلام فاتورة المورد":"Supplier Invoice Intake","أو تصوير بالكاميرا. يمكن استخراج نص عربي/إنجليزي عبر OCR إذا كانت أداة Tesseract مثبتة في Codespace؛ يجب مراجعة النتائج يدوياً.":"or capture with the camera. Arabic/English OCR is available if Tesseract is installed in the Codespace; all extracted text must be reviewed manually.",
+"ملف PDF":"PDF File","أو تصوير الفاتورة":"or take an invoice photo","استخراج النص OCR":"Extract Text with OCR","نص OCR للمراجعة (ليس اعتماداً آلياً)":"OCR Text for Review (not automatic approval)",
+"رقم الفاتورة":"Invoice Number","تاريخ الفاتورة":"Invoice Date","المبلغ قبل الضريبة":"Subtotal Before Tax","نسبة الضريبة %":"Tax Rate %","قيمة الضريبة":"Tax Amount","الإجمالي النهائي":"Grand Total","رفع الفاتورة":"Upload Invoice",
+"بيانات أمر الشراء والاستلام للمطابقة الثلاثية":"PO and Receipt Data for Three-Way Matching","تسجيل استلام GRN":"Record Goods Receipt (GRN)","رمز الصنف":"Item Code","الكمية المستلمة":"Received Quantity","رقم سند الاستلام GRN":"Goods Receipt Note Number (GRN)","تاريخ الاستلام":"Receipt Date","حفظ الاستلام":"Save Receipt",
+"بنود الفاتورة":"Invoice Lines","اختر الفاتورة":"Select Invoice","رمز الصنف كما في PO":"Item Code as in PO","الوصف":"Description","الكمية المفوترة":"Invoiced Quantity","سعر الوحدة بالفاتورة":"Invoice Unit Price","إضافة بند للقائمة":"Add Line","حفظ البنود وتشغيل المطابقة 3-Way":"Save Lines and Run 3-Way Match",
+"سجل الفواتير والمراجعة":"Invoice Register & Review","تصفية برقم PO":"Filter by PO Number","تحديث سجل الفواتير":"Refresh Invoice Register",
+"الاعتماد وجدولة الدفع":"Approval & Payment Scheduling","الفاتورة المحددة":"Selected Invoice","ملاحظة المراجع":"Reviewer Note","مرجع الاعتماد (محضر/موافقة داخلية)":"Approval Reference (minutes / internal approval)","اعتماد الفاتورة":"Approve Invoice","رفض الفاتورة":"Reject Invoice","مبلغ الدفعة المجدولة":"Scheduled Payment Amount","تاريخ الدفع المخطط":"Planned Payment Date","جدولة المستحق":"Schedule Due Payment","مرجع الدفع الخارجي بعد تنفيذه":"External Payment Reference after execution","تسجيل الدفع المنفذ خارج النظام":"Record External Payment",
+"التقارير المالية":"Financial Reports","تحميل التقارير":"Download Reports","إدارة مستخدمي الحسابات":"Accounts User Management","الصلاحية":"Role","موظف مشتريات":"Purchase Officer","مدير مشتريات":"Purchase Manager","موظف حسابات — رفع ومطابقة":"Accounts Clerk — Upload & Match","مدير حسابات — اعتماد وإدارة":"Accounts Manager — Approvals & Administration","عرض فقط":"View Only","إنشاء مستخدم":"Create User",
+"بحث عن موردين لمادة محددة. النتائج يجب أن تكون موثقة بمصدر؛ محرك البحث الحي غير موصول بعد.":"Find suppliers for a specified material. Results must include sources; live search is not connected yet.",
+"تحليل عروض الأسعار":"Quotation Analysis","أدخل عروض الموردين بنفس العملة وبوحدة قابلة للمقارنة.":"Enter supplier quotations in the same currency and comparable units.",
+"إعداد طلب RFQ":"Prepare RFQ","ينشئ مسودة RFQ وقائمة تحقق فقط؛ لا يرسلها للمورد.":"Creates an RFQ draft and checklist only; it does not send anything to the supplier.",
+"خطة التفاوض":"Negotiation Plan","يجهز رسالة تفاوض للمراجعة اعتماداً على السعر الحالي والسعر المستهدف.":"Prepares a negotiation message for review based on the current and target prices.",
+"مسودة أمر شراء":"Purchase Order Draft","مسودة فقط. لا إصدار ولا إرسال ولا التزام مالي دون موافقة بشرية.":"Draft only. No issue, sending or financial commitment without human approval.",
+"متابعة أمر الشراء":"Purchase Order Follow-up","سجل حالة التوريد وقارن تاريخ التسليم الفعلي بالموعد الموعود.":"Track supply status and compare actual delivery with the promised date.",
+"إدارة المخزون":"Inventory Management","أدخل الرصيد الحالي وحد إعادة الطلب والكمية المقترحة.":"Enter current stock, reorder threshold and suggested quantity.",
+"توقع الطلب":"Demand Forecast","Enter previous months' consumption, lead time in days and safety stock.":"Enter previous months' consumption, lead time in days and safety stock.",
+"الحسابات والفواتير":"Accounts & Invoices","أوامر الشراء PO":"Purchase Orders (PO)","مطلوب كنص":"must be a string","صحيح — request_id موجود.":"Valid — request_id is present.","تم نسخ الطلب.":"Request copied.","تم تجهيز ملف JSON للتنزيل.":"JSON file is ready to download.","أدخل رمز الاتصال أولاً.":"Enter the gateway token first.","مطلوب.":"is required.","جارٍ إرسال الطلب إلى مدير المشتريات…":"Sending request to Procurement Manager…","وصل رد مدير المشتريات. راجع النتيجة قبل أي إجراء.":"Response received from Procurement Manager. Review it before taking action.","تم استلام الرد بنجاح.":"Response received successfully.","تم تحليل الرد. راجع الحقول والحالة قبل أي إجراء.":"Response parsed. Review fields and status before taking action.","رد غير صالح بصيغة JSON:":"Invalid JSON response:",
+"اختر الملف أولاً":"Select a file first","جارٍ استخراج النص…":"Extracting text…","اختر PDF أو صورة واحدة فقط":"Select one PDF or image only","جارٍ حفظ الفاتورة…":"Saving invoice…","تم التسجيل:":"Recorded:","بانتظار المراجعة.":"Awaiting review.","تحميل PDF":"Download PDF","سجل الفاتورة":"Invoice History","لا توجد فواتير مسجلة.":"No invoices recorded.","لا يوجد سجل بعد.":"No history yet.","تعذر تنزيل الملف":"Unable to download file","تحقق من بيانات البند":"Check the line details","اختر فاتورة وأضف بنودها":"Select an invoice and add its lines","مطابقة ناجحة":"Match successful","استثناءات تتطلب المراجعة":"Exceptions require review","تم حفظ سند الاستلام GRN":"GRN saved","اختر فاتورة":"Select an invoice","الحالة الجديدة:":"New status:","تمت الجدولة فقط:":"Scheduled only:","لا يوجد تحويل مالي.":"No money transfer was made.","لا توجد أوامر شراء معتمدة مستوردة بعد.":"No approved purchase orders have been imported yet.","سجل PO":"PO History","لا توجد دفعات مسجلة.":"No payments recorded.","لا توجد تنبيهات حالياً.":"No alerts at this time.","لا توجد طلبات شراء.":"No purchase requests.","عرض سجل الطلب":"View Request History","قيد المراجعة":"Under Review","اعتماد":"Approve","رفض":"Reject","تثبيت رقم PO":"Set PO Number","حفظ الدور":"Save Role","نشط":"Active","معطل":"Disabled","تفعيل":"Enable","تعطيل":"Disable","تسجيل فقط)":"record only)","لم ينفذ تحويل)":"no transfer was made)","مدفوع:":"Paid:","مجدول:":"Scheduled:","متبقٍ:":"Remaining:"
+},
+fr: {
+"اللغة":"Langue","NOVA / مساحة المشتريات الذكية":"NOVA / Plateforme d’achats intelligente",
+"لوحة إعداد ومراجعة الطلبات — Procurement Workspace":"Préparation et révision des demandes — Espace Achats",
+"الوكلاء والمهام":"Agents et tâches","اختر المهمة لتحميل نموذج مطابق لبروتوكول الرسائل.":"Choisissez une tâche pour charger un modèle conforme au protocole de messagerie.",
+"فتح الحسابات والفواتير":"Ouvrir Comptabilité et factures","فتح أوامر الشراء PO":"Ouvrir les bons de commande (PO)",
+"وضع آمن — إعداد ومراجعة فقط.":"Mode sécurisé — préparation et révision uniquement.",
+"الاتصال متاح عبر بوابة API محمية عند تشغيلها مع مدير المشتريات. أدخل رمز البوابة في الحقل أدناه؛ لا تحفظه الصفحة. أوامر الشراء تبقى مسودات وتتطلب موافقة بشرية.":"La connexion passe par une passerelle API protégée lorsque le responsable des achats est actif. Saisissez le jeton ci-dessous ; la page ne l’enregistre pas. Les bons de commande restent des brouillons soumis à une approbation humaine.",
+"بحث الموردين":"Recherche de fournisseurs","أدخل البيانات ثم انسخ JSON لاستخدامه في قناة الوكيل بعد تفعيل الربط الآمن.":"Saisissez les données, puis copiez le JSON pour l’utiliser avec l’agent après activation de la connexion sécurisée.",
+"رمز الاتصال السري (Codespaces Secret)":"Jeton de passerelle (Secret Codespaces)","ألصق NOVA_BRIDGE_API_TOKEN هنا — لا تشاركه مع أحد":"Collez NOVA_BRIDGE_API_TOKEN ici — ne le partagez jamais",
+"يُرسل الرمز في ترويسة Authorization فقط، ولا يُحفظ في المتصفح.":"Le jeton est envoyé uniquement dans l’en-tête Authorization et n’est pas enregistré dans le navigateur.",
+"بيانات الطلب (JSON)":"Données de la demande (JSON)","إرسال إلى الوكيل":"Envoyer à l’agent","تحقق من JSON":"Valider le JSON","نسخ الطلب":"Copier la demande","تنزيل JSON":"Télécharger JSON","إعادة النموذج":"Réinitialiser le formulaire",
+"مراجعة نتيجة الوكيل":"Vérifier la réponse de l’agent","الصق هنا رد الوكيل بصيغة JSON لمراجعته وتنسيقه.":"Collez ici la réponse JSON de l’agent pour la vérifier et la mettre en forme.",
+"رد الوكيل (JSON)":"Réponse de l’agent (JSON)","فحص وعرض النتيجة":"Vérifier et afficher le résultat","مسح":"Effacer",
+"الحسابات والمالية — Accounts & Finance":"Comptabilité et finances","منظومة الفواتير والمطابقة والاعتماد وجدولة المستحقات والتقارير.":"Gestion des factures, rapprochements, validations, échéanciers et rapports.",
+"يستخدم قسم الحسابات حسابات موظفين مستقلة وصلاحيات منفصلة عن رمز ربط المشتريات.":"Le service comptable utilise des comptes individuels et des droits distincts du jeton de connexion des achats.",
+"تهيئة أول مدير للحسابات":"Créer le premier responsable comptable","مفتاح التهيئة السري":"Clé secrète d’initialisation","اسم المستخدم":"Nom d’utilisateur","كلمة المرور (12 حرفاً على الأقل)":"Mot de passe (12 caractères minimum)",
+"إنشاء مدير الحسابات":"Créer le responsable comptable","تسجيل دخول موظف الحسابات":"Connexion du personnel comptable","كلمة المرور":"Mot de passe","دخول":"Se connecter",
+"لا ينفّذ النظام أي تحويل مالي. تسجيل الدفع يعني توثيق عملية تمت خارج النظام وإدخال مرجعها.":"Le système n’effectue aucun virement. L’enregistrement d’un paiement documente une opération réalisée hors du système et sa référence.",
+"قسم أوامر الشراء PO محمي بالصلاحيات.":"Les bons de commande (PO) sont protégés par des autorisations par rôle.",
+"لإظهار تسجيل أوامر الشراء المعتمدة، سجل الدخول بحساب يحمل صلاحية «مدير الحسابات». يمكن لموظفي المشتريات متابعة طلبات PR ومراجعتها وفق صلاحياتهم، ولا يتم منحهم صلاحيات مالية إضافية.":"Pour accéder aux bons de commande approuvés, connectez-vous avec un compte Responsable comptable. Le personnel des achats peut suivre et examiner les demandes (PR) selon ses droits, sans obtenir de droits financiers supplémentaires.",
+"لوحة NOVA الإدارية":"Tableau de bord NOVA","تحديث اللوحة":"Actualiser le tableau de bord","تصدير جميع البيانات Excel":"Exporter toutes les données vers Excel","إنشاء نسخة احتياطية مشفّرة":"Créer une sauvegarde chiffrée",
+"الإشعارات والتنبيهات":"Notifications et alertes","لوحة موظف المشتريات":"Tableau de bord Achats","إنشاء طلب شراء جديد":"Créer une demande d’achat",
+"عنوان الطلب / المادة":"Titre de la demande / Article","القسم الطالب":"Service demandeur","الكمية":"Quantité","الوحدة":"Unité","تاريخ الحاجة":"Date souhaitée","مورد مقترح (اختياري)":"Fournisseur suggéré (facultatif)","المواصفات / وصف الطلب":"Spécifications / Description",
+"إرسال طلب الشراء للمراجعة":"Soumettre la demande pour examen","سجل طلبات الشراء":"Registre des demandes d’achat",
+"إدارة المستخدمين والأدوار":"Gestion des utilisateurs et des rôles","سجل التدقيق الإداري":"Journal d’audit administratif","تسجيل الخروج":"Déconnexion","تحديث البيانات":"Actualiser les données",
+"ربط الموردين وأوامر الشراء والفواتير والمدفوعات":"Gestion des fournisseurs, PO, factures et paiements","سجل الموردين":"Registre des fournisseurs","الاسم القانوني للمورد":"Raison sociale du fournisseur","رمز المورد (اختياري)":"Code fournisseur (facultatif)","جهة الاتصال":"Contact","البريد الإلكتروني":"E-mail","الهاتف":"Téléphone","الرقم الضريبي":"Numéro fiscal","العملة الأساسية":"Devise principale","شروط الدفع":"Conditions de paiement","العنوان":"Adresse","حفظ المورد":"Enregistrer le fournisseur",
+"استيراد أمر شراء معتمد وربطه بالمورد":"Importer un PO approuvé et le lier au fournisseur","المورد المسجل":"Fournisseur enregistré","رقم أمر الشراء PO":"Numéro du bon de commande (PO)","مرجع طلب الشراء PR":"Référence de la demande (PR)","العملة":"Devise","مرجع عرض السعر":"Référence du devis","مرجع اعتماد بشري":"Référence d’approbation humaine","تاريخ PO":"Date du PO","تاريخ التسليم":"Date de livraison","موقع التسليم":"Lieu de livraison","خصم PO الإجمالي":"Remise globale du PO","تكلفة الشحن":"Frais de transport","نسبة الضريبة الافتراضية %":"Taux de taxe par défaut %",
+"بنود PO بصيغة JSON (رمز الصنف، الوصف، الكمية، سعر الوحدة)":"Lignes du PO en JSON (code article, description, quantité, prix unitaire)","استيراد PO المعتمد":"Importer le PO approuvé",
+"تعديل أمر شراء قبل تسجيل أي استلام أو فاتورة":"Réviser le PO avant tout enregistrement de réception ou de facture","رقم PO":"Numéro du PO","مرجع التعديل":"Référence de révision","سبب التعديل":"Motif de la révision","البنود المعدلة بصيغة JSON":"Lignes révisées (JSON)","حفظ Revision جديد":"Enregistrer une nouvelle révision",
+"ربط الفاتورة بأمر الشراء والمورد":"Lier la facture au bon de commande et au fournisseur","الفاتورة":"Facture","مطابقة المورد وPO وربط السجلات":"Vérifier le fournisseur et le PO ; lier les dossiers",
+"جدول الدفعات والأرصدة":"Échéancier des paiements et soldes","مبلغ الدفعة الجزئية":"Montant du paiement partiel","تاريخ الاستحقاق":"Date d’échéance","جدولة دفعة جزئية":"Planifier un paiement partiel","الدفعة المراد تسجيلها بعد التحويل الخارجي":"Paiement à enregistrer après virement externe","مرجع التحويل البنكي أو سند الدفع":"Référence du virement ou du reçu","تسجيل الدفعة المنفذة خارج النظام":"Enregistrer le paiement effectué hors système",
+"استلام فاتورة المورد":"Réception de facture fournisseur","أو تصوير بالكاميرا. يمكن استخراج نص عربي/إنجليزي عبر OCR إذا كانت أداة Tesseract مثبتة في Codespace؛ يجب مراجعة النتائج يدوياً.":"ou prenez une photo avec l’appareil. L’OCR arabe/anglais est disponible si Tesseract est installé dans le Codespace ; le texte extrait doit être vérifié manuellement.",
+"ملف PDF":"Fichier PDF","أو تصوير الفاتورة":"ou photographier la facture","استخراج النص OCR":"Extraire le texte par OCR","نص OCR للمراجعة (ليس اعتماداً آلياً)":"Texte OCR à vérifier (sans validation automatique)",
+"رقم الفاتورة":"Numéro de facture","تاريخ الفاتورة":"Date de facture","المبلغ قبل الضريبة":"Montant hors taxe","نسبة الضريبة %":"Taux de taxe %","قيمة الضريبة":"Montant de la taxe","الإجمالي النهائي":"Total général","رفع الفاتورة":"Téléverser la facture",
+"بيانات أمر الشراء والاستلام للمطابقة الثلاثية":"Données du PO et de réception pour le rapprochement à trois voies","تسجيل استلام GRN":"Enregistrer une réception (GRN)","رمز الصنف":"Code article","الكمية المستلمة":"Quantité reçue","رقم سند الاستلام GRN":"Numéro du bon de réception (GRN)","تاريخ الاستلام":"Date de réception","حفظ الاستلام":"Enregistrer la réception",
+"بنود الفاتورة":"Lignes de facture","اختر الفاتورة":"Sélectionner une facture","رمز الصنف كما في PO":"Code article tel qu’indiqué sur le PO","الوصف":"Description","الكمية المفوترة":"Quantité facturée","سعر الوحدة بالفاتورة":"Prix unitaire sur facture","إضافة بند للقائمة":"Ajouter une ligne","حفظ البنود وتشغيل المطابقة 3-Way":"Enregistrer les lignes et lancer le rapprochement à trois voies",
+"سجل الفواتير والمراجعة":"Registre et vérification des factures","تصفية برقم PO":"Filtrer par numéro de PO","تحديث سجل الفواتير":"Actualiser le registre des factures",
+"الاعتماد وجدولة الدفع":"Approbation et échéancier de paiement","الفاتورة المحددة":"Facture sélectionnée","ملاحظة المراجع":"Note du réviseur","مرجع الاعتماد (محضر/موافقة داخلية)":"Référence d’approbation (procès-verbal / accord interne)","اعتماد الفاتورة":"Approuver la facture","رفض الفاتورة":"Rejeter la facture","مبلغ الدفعة المجدولة":"Montant du paiement planifié","تاريخ الدفع المخطط":"Date de paiement prévue","جدولة المستحق":"Planifier l’échéance","مرجع الدفع الخارجي بعد تنفيذه":"Référence du paiement externe après exécution","تسجيل الدفع المنفذ خارج النظام":"Enregistrer le paiement effectué hors système",
+"التقارير المالية":"Rapports financiers","تحميل التقارير":"Télécharger les rapports","إدارة مستخدمي الحسابات":"Gestion des utilisateurs comptables","الصلاحية":"Rôle","موظف مشتريات":"Agent des achats","مدير مشتريات":"Responsable des achats","موظف حسابات — رفع ومطابقة":"Comptable — Téléversement et rapprochement","مدير حسابات — اعتماد وإدارة":"Responsable comptable — Approbations et gestion","عرض فقط":"Lecture seule","إنشاء مستخدم":"Créer un utilisateur",
+"بحث عن موردين لمادة محددة. النتائج يجب أن تكون موثقة بمصدر؛ محرك البحث الحي غير موصول بعد.":"Rechercher des fournisseurs pour un article précis. Les résultats doivent être sourcés ; la recherche en direct n’est pas encore connectée.",
+"تحليل عروض الأسعار":"Analyse des devis","أدخل عروض الموردين بنفس العملة وبوحدة قابلة للمقارنة.":"Saisissez les offres des fournisseurs dans la même devise et avec des unités comparables.",
+"إعداد طلب RFQ":"Préparer une demande de devis (RFQ)","ينشئ مسودة RFQ وقائمة تحقق فقط؛ لا يرسلها للمورد.":"Crée uniquement un brouillon RFQ et une liste de contrôle ; rien n’est envoyé au fournisseur.",
+"خطة التفاوض":"Plan de négociation","يجهز رسالة تفاوض للمراجعة اعتماداً على السعر الحالي والسعر المستهدف.":"Prépare un message de négociation à vérifier selon le prix actuel et le prix cible.",
+"مسودة أمر شراء":"Brouillon de bon de commande","مسودة فقط. لا إصدار ولا إرسال ولا التزام مالي دون موافقة بشرية.":"Brouillon uniquement. Aucune émission, aucun envoi ni engagement financier sans approbation humaine.",
+"متابعة أمر الشراء":"Suivi du bon de commande","سجل حالة التوريد وقارن تاريخ التسليم الفعلي بالموعد الموعود.":"Suivez l’approvisionnement et comparez la date réelle à la date promise.",
+"إدارة المخزون":"Gestion des stocks","أدخل الرصيد الحالي وحد إعادة الطلب والكمية المقترحة.":"Saisissez le stock actuel, le seuil de réapprovisionnement et la quantité suggérée.",
+"توقع الطلب":"Prévision de la demande","أدخل استهلاك الأشهر السابقة، مهلة التوريد بالأيام، ومخزون الأمان.":"Saisissez la consommation des mois précédents, le délai d’approvisionnement en jours et le stock de sécurité.",
+"الحسابات والفواتير":"Comptabilité et factures","أوامر الشراء PO":"Bons de commande (PO)","مطلوب كنص":"doit être une chaîne de caractères","صحيح — request_id موجود.":"Valide — request_id est présent.","تم نسخ الطلب.":"Demande copiée.","تم تجهيز ملف JSON للتنزيل.":"Le fichier JSON est prêt à être téléchargé.","أدخل رمز الاتصال أولاً.":"Saisissez d’abord le jeton de connexion.","مطلوب.":"est obligatoire.","جارٍ إرسال الطلب إلى مدير المشتريات…":"Envoi de la demande au responsable des achats…","وصل رد مدير المشتريات. راجع النتيجة قبل أي إجراء.":"Réponse reçue du responsable des achats. Vérifiez-la avant toute action.","تم استلام الرد بنجاح.":"Réponse reçue avec succès.","تم تحليل الرد. راجع الحقول والحالة قبل أي إجراء.":"Réponse analysée. Vérifiez les champs et le statut avant toute action.","رد غير صالح بصيغة JSON:":"Réponse JSON invalide :",
+"اختر الملف أولاً":"Sélectionnez d’abord un fichier","جارٍ استخراج النص…":"Extraction du texte…","اختر PDF أو صورة واحدة فقط":"Sélectionnez un seul PDF ou une seule image","جارٍ حفظ الفاتورة…":"Enregistrement de la facture…","تم التسجيل:":"Enregistré :","بانتظار المراجعة.":"En attente de vérification.","تحميل PDF":"Télécharger le PDF","سجل الفاتورة":"Historique de facture","لا توجد فواتير مسجلة.":"Aucune facture enregistrée.","لا يوجد سجل بعد.":"Aucun historique pour le moment.","تعذر تنزيل الملف":"Impossible de télécharger le fichier","تحقق من بيانات البند":"Vérifiez les données de la ligne","اختر فاتورة وأضف بنودها":"Sélectionnez une facture et ajoutez ses lignes","مطابقة ناجحة":"Rapprochement réussi","استثناءات تتطلب المراجعة":"Exceptions nécessitant une vérification","تم حفظ سند الاستلام GRN":"Bon de réception GRN enregistré","اختر فاتورة":"Sélectionnez une facture","الحالة الجديدة:":"Nouveau statut :","تمت الجدولة فقط:":"Planifié uniquement :","لا يوجد تحويل مالي.":"Aucun transfert d’argent n’a été effectué.","لا توجد أوامر شراء معتمدة مستوردة بعد.":"Aucun bon de commande approuvé n’a encore été importé.","سجل PO":"Historique du PO","لا توجد دفعات مسجلة.":"Aucun paiement enregistré.","لا توجد تنبيهات حالياً.":"Aucune alerte pour le moment.","لا توجد طلبات شراء.":"Aucune demande d’achat.","عرض سجل الطلب":"Afficher l’historique de la demande","قيد المراجعة":"En cours de vérification","اعتماد":"Approuver","رفض":"Rejeter","تثبيت رقم PO":"Définir le numéro du PO","حفظ الدور":"Enregistrer le rôle","نشط":"Actif","معطل":"Désactivé","تفعيل":"Activer","تعطيل":"Désactiver","مدفوع:":"Payé :","مجدول:":"Planifié :","متبقٍ:":"Restant :"
+}
+};
+function novaApplyLanguage(lang){
+  if(!NOVA_I18N[lang]) lang="ar";
+  const dict=NOVA_I18N[lang];
+  document.documentElement.lang=lang;
+  document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+  document.body.dir=lang==="ar"?"rtl":"ltr";
+  document.querySelectorAll("#nav button").forEach(b=>{});
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(node){return node.parentElement && node.parentElement.closest("script,style,textarea,pre,code")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
+  let node;
+  while((node=walker.nextNode())){
+    const raw=node.nodeValue, trimmed=raw.trim();
+    if(!trimmed) continue;
+    if(lang==="ar"){
+      const original=node.__novaOriginal;
+      if(original!==undefined) node.nodeValue=raw.replace(trimmed,original);
+      continue;
+    }
+    const source=node.__novaOriginal===undefined?trimmed:node.__novaOriginal;
+    if(node.__novaOriginal===undefined) node.__novaOriginal=trimmed;
+    const translated=dict[source];
+    if(translated) node.nodeValue=raw.replace(trimmed,translated);
+  }
+  document.querySelectorAll("input[placeholder],textarea[placeholder],[aria-label]").forEach(el=>{
+    for(const attr of ["placeholder","aria-label"]){
+      if(!el.hasAttribute(attr)) continue;
+      if(!el.dataset["nova"+attr]) el.dataset["nova"+attr]=el.getAttribute(attr);
+      const original=el.dataset["nova"+attr];
+      el.setAttribute(attr,lang==="ar"?original:(dict[original]||original));
+    }
+  });
+  document.title=lang==="ar"?"NOVA | مساحة المشتريات":lang==="fr"?"NOVA | Espace Achats":"NOVA | Procurement Workspace";
+  const picker=document.getElementById("languageSelect"); if(picker && picker.value!==lang) picker.value=lang;
+}
+(function initNovaLanguage(){
+  const picker=document.getElementById("languageSelect");
+  let saved="ar"; try{saved=localStorage.getItem("nova_language")||"ar"}catch{}
+  if(picker){picker.value=saved;picker.addEventListener("change",()=>{try{localStorage.setItem("nova_language",picker.value)}catch{};novaApplyLanguage(picker.value)})}
+  novaApplyLanguage(saved);
+  const observer=new MutationObserver(()=>{if(!document.__novaTranslating){document.__novaTranslating=true;novaApplyLanguage(picker?.value||saved);document.__novaTranslating=false}});
+  observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+})();
+
 </script></body></html>
