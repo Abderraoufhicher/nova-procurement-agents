@@ -93,6 +93,49 @@ def require_configuration() -> None:
         raise HTTPException(status_code=503, detail="Procurement Manager address is not configured.")
 
 
+def _get_platform_companies() -> list[dict[str, Any]]:
+    """Return only companies accessible to the configured NOVA Platform JWT."""
+    if not NOVA_API_URL.startswith("https://") or NOVA_API_TOKEN.count(".") != 2:
+        raise HTTPException(status_code=503, detail="NOVA Platform URL or JWT is not configured.")
+    try:
+        response = requests.get(
+            NOVA_API_URL + "/procurement/companies",
+            headers={"Authorization": "Bearer " + NOVA_API_TOKEN},
+            timeout=(5, 15),
+        )
+        response.raise_for_status()
+        companies = response.json()
+    except requests.HTTPError as exc:
+        status_code = getattr(exc.response, "status_code", None)
+        if status_code == 401:
+            raise HTTPException(status_code=503, detail="NOVA_API_TOKEN is expired or rejected; refresh the platform JWT.") from exc
+        if status_code == 403:
+            raise HTTPException(status_code=403, detail="The platform JWT has no permission to list procurement companies.") from exc
+        raise HTTPException(status_code=502, detail="NOVA Platform company lookup failed.") from exc
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Could not reach NOVA Platform company lookup.") from exc
+    if not isinstance(companies, list):
+        raise HTTPException(status_code=502, detail="NOVA Platform returned an invalid company list.")
+    return [
+        {
+            "id": str(company.get("id", "")),
+            "name": str(company.get("name", "")),
+            "country": str(company.get("country", "")),
+            "currency": str(company.get("currency", "")),
+        }
+        for company in companies
+        if isinstance(company, dict) and company.get("id")
+    ]
+
+
+def _require_platform_company(company_id: str) -> None:
+    if not company_id.strip():
+        raise HTTPException(status_code=422, detail="Select a NOVA procurement company.")
+    companies = _get_platform_companies()
+    if company_id not in {company["id"] for company in companies}:
+        raise HTTPException(status_code=403, detail="The selected company is not accessible to the configured NOVA_API_TOKEN user.")
+
+
 def _post_platform_event(event: dict[str, Any]) -> bool:
     """Post one idempotent event to NOVA Platform using its JWT bearer token."""
     if not NOVA_API_URL or not NOVA_API_TOKEN or NOVA_API_TOKEN.count(".") != 2:
@@ -168,6 +211,11 @@ async def authenticate(
     return credentials.credentials
 
 
+@app.get("/api/platform/companies")
+async def list_platform_companies(_token: str = Depends(authenticate)) -> list[dict[str, Any]]:
+    """Expose the JWT user's company list without exposing the JWT to the browser."""
+    return await asyncio.to_thread(_get_platform_companies)
+
 
 @app.post("/api/rfq-team/start")
 async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
@@ -179,6 +227,11 @@ async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) 
         message = RFQTeamStartRequest.model_validate(data)
         if not message.rfq_id.strip() or not message.request_number.strip() or not message.items:
             raise ValueError("rfq_id, request_number and at least one item are required")
+        if not message.company_id.strip() or not message.purchase_request_id.strip():
+            raise ValueError("company_id and purchase_request_id are required for platform event tracking")
+        await asyncio.to_thread(_require_platform_company, message.company_id)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=422, detail="Invalid RFQ team payload.") from exc
     started = time.monotonic()
@@ -205,6 +258,7 @@ async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) 
                     source_agent="procurement_manager",
                     payload={"request_number": message.request_number, "team_result": result},
                 )
+                result["platform_event_status"] = "persisted" if published else "not_confirmed"
                 if not published:
                     record_api_event(task="platform_event", request_id=message.rfq_id, client_ip=request.client.host if request.client else "unknown", outcome="platform_event_not_confirmed", http_status=502, elapsed_ms=int((time.monotonic() - started) * 1000))
             return result
@@ -239,9 +293,17 @@ async def submit_task(
         payload = json.loads(raw)
         if not isinstance(payload, dict):
             raise ValueError("JSON object required")
-        message = model_type.model_validate(payload)
+        company_id = str(payload.get("company_id", "")).strip()
+        if not company_id:
+            raise ValueError("company_id is required for platform event tracking")
+        await asyncio.to_thread(_require_platform_company, company_id)
+        # Platform metadata is deliberately kept out of the uAgents protocol model.
+        agent_payload = {key: value for key, value in payload.items() if key not in ("company_id", "rfq_id")}
+        message = model_type.model_validate(agent_payload)
         if not str(getattr(message, "request_id", "")).strip():
             raise ValueError("request_id is required")
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid task payload: {exc}") from exc
 
@@ -281,8 +343,8 @@ async def submit_task(
                     "forecast": ("demand_forecast", "inventory_demand_forecasting"),
                 }
                 event_type, source_agent = event_map[task]
-                event_payload = {"agent_input": payload, "agent_result": result}
-                await publish_agent_event(
+                event_payload = {"agent_input": agent_payload, "agent_result": result}
+                persisted = await publish_agent_event(
                     company_id=company_id,
                     request_id=message.request_id,
                     rfq_id=str(payload.get("rfq_id") or "") or None,
@@ -290,6 +352,9 @@ async def submit_task(
                     source_agent=source_agent,
                     payload=event_payload,
                 )
+                result["platform_event_status"] = "persisted" if persisted else "not_confirmed"
+                if not persisted:
+                    audit("platform_event_not_confirmed", 502)
             return result
         except Exception as exc:
             audit("unreadable_manager_response", 502)
