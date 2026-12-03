@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from uagents import Agent, Context
 
 from agents.procurement_protocol import (
+    QuotationAnalysisRequest,
+    QuotationAnalysisResponse,
     SupplierResearchRequest,
     SupplierResearchResponse,
 )
@@ -15,6 +17,7 @@ if not MANAGER_SEED:
     )
 
 SUPPLIER_RESEARCH_ADDRESS = os.getenv("NOVA_SUPPLIER_RESEARCH_ADDRESS", "").strip()
+QUOTATION_ANALYSIS_ADDRESS = os.getenv("NOVA_QUOTATION_ANALYSIS_ADDRESS", "").strip()
 
 procurement_manager = Agent(
     name="nova_procurement_manager",
@@ -28,12 +31,12 @@ procurement_manager = Agent(
 async def startup(ctx: Context):
     ctx.logger.info("NOVA Procurement Manager Agent started")
     ctx.logger.info(f"Agent address: {procurement_manager.address}")
-    if SUPPLIER_RESEARCH_ADDRESS:
-        ctx.logger.info("Supplier Research route: configured")
-    else:
-        ctx.logger.warning(
-            "Supplier Research route is not configured; requests will be rejected safely."
-        )
+    ctx.logger.info(
+        f"Supplier Research route configured: {bool(SUPPLIER_RESEARCH_ADDRESS)}"
+    )
+    ctx.logger.info(
+        f"Quotation Analysis route configured: {bool(QUOTATION_ANALYSIS_ADDRESS)}"
+    )
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -46,17 +49,13 @@ async def system_status(ctx: Context):
 async def route_supplier_research(
     ctx: Context, sender: str, msg: SupplierResearchRequest
 ):
-    """Forward a validated request; never invent a supplier or a result."""
     if not SUPPLIER_RESEARCH_ADDRESS:
         await ctx.send(
             sender,
             SupplierResearchResponse(
                 request_id=msg.request_id,
                 status="route_not_configured",
-                summary=(
-                    "Supplier Research Agent address is not configured. "
-                    "No supplier search was performed."
-                ),
+                summary="Supplier Research Agent address is not configured. No search was performed.",
                 suppliers=[],
             ),
         )
@@ -96,7 +95,6 @@ async def route_supplier_research(
 async def return_supplier_research(
     ctx: Context, sender: str, msg: SupplierResearchResponse
 ):
-    """Return a research result to the original requester."""
     if not SUPPLIER_RESEARCH_ADDRESS or sender != SUPPLIER_RESEARCH_ADDRESS:
         ctx.logger.warning("Ignored SupplierResearchResponse from an untrusted sender.")
         return
@@ -110,6 +108,71 @@ async def return_supplier_research(
     await ctx.send(requester, msg)
     ctx.storage.remove(key)
     ctx.logger.info(f"Returned supplier research response {msg.request_id}")
+
+
+@procurement_manager.on_message(model=QuotationAnalysisRequest)
+async def route_quotation_analysis(
+    ctx: Context, sender: str, msg: QuotationAnalysisRequest
+):
+    if not QUOTATION_ANALYSIS_ADDRESS:
+        await ctx.send(
+            sender,
+            QuotationAnalysisResponse(
+                request_id=msg.request_id,
+                status="route_not_configured",
+                summary="Quotation Analysis Agent address is not configured.",
+                ranked_quotations=[],
+            ),
+        )
+        return
+
+    if not msg.request_id.strip() or msg.quantity <= 0 or not msg.quotations:
+        await ctx.send(
+            sender,
+            QuotationAnalysisResponse(
+                request_id=msg.request_id or "invalid",
+                status="invalid_request",
+                summary="A request ID, positive quantity and at least one quotation are required.",
+                ranked_quotations=[],
+            ),
+        )
+        return
+
+    key = f"quotation_requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            QuotationAnalysisResponse(
+                request_id=msg.request_id,
+                status="duplicate_request_id",
+                summary="This quotation request ID is already being processed.",
+                ranked_quotations=[],
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
+    await ctx.send(QUOTATION_ANALYSIS_ADDRESS, msg)
+    ctx.logger.info(f"Forwarded quotation analysis request {msg.request_id}")
+
+
+@procurement_manager.on_message(model=QuotationAnalysisResponse)
+async def return_quotation_analysis(
+    ctx: Context, sender: str, msg: QuotationAnalysisResponse
+):
+    if not QUOTATION_ANALYSIS_ADDRESS or sender != QUOTATION_ANALYSIS_ADDRESS:
+        ctx.logger.warning("Ignored quotation response from an untrusted sender.")
+        return
+
+    key = f"quotation_requester:{msg.request_id}"
+    if not ctx.storage.has(key):
+        ctx.logger.warning(f"No requester found for quotation request {msg.request_id}")
+        return
+
+    requester = ctx.storage.get(key)
+    await ctx.send(requester, msg)
+    ctx.storage.remove(key)
+    ctx.logger.info(f"Returned quotation analysis {msg.request_id}")
 
 
 if __name__ == "__main__":
