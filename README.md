@@ -14,24 +14,24 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 
 | Component | Status |
 |---|---|
-| Procurement Manager agent | Request routing and response relay implemented |
-| Supplier Research agent | Request handling implemented; live supplier search provider not connected |
-| Shared message models | Implemented |
-| Quotation comparison rules | Implemented; same-currency validation and transparent price/lead-time ordering |
-| Purchase-order approval guard | Implemented as a reusable validation rule |
-| Automated syntax and unit-test workflow | Added; awaiting first GitHub Actions run |
+| Procurement Manager agent | Routes supplier research and quotation analysis requests; relays results |
+| Supplier Research agent | Secure request handling; live supplier search provider still required |
+| Quotation Analysis agent | Implemented; ranks comparable quotes by total price then lead time |
+| Shared message models | Supplier research and quotation analysis contracts implemented |
+| Procurement rules | Currency/quantity validation and human-approval guard implemented |
+| Smoke-test client | Added for end-to-end agent routing checks |
+| CI validation | Python compilation and unit tests; recent runs successful |
 
 ## Planned specialist agents
 
 1. Procurement Manager — coordinates workflow and agent requests.
-2. Supplier Research — discovers and verifies suppliers from approved sources.
-3. RFQ — prepares request-for-quotation packages.
-4. Quotation Analysis — compares price, delivery, validity and payment terms.
-5. Negotiation — prepares recommendations; never contacts suppliers autonomously.
-6. Purchase Order — prepares drafts; cannot release without human approval.
-7. Follow-up — tracks order confirmations and delivery updates.
-8. Inventory Management — monitors stock and reorder thresholds.
-9. Demand Forecasting — forecasts material requirements from supplied history.
+2. Supplier Research — add verified live supplier discovery and source capture.
+3. RFQ — prepare request-for-quotation packages.
+4. Negotiation — prepare recommendations; never contact suppliers autonomously.
+5. Purchase Order — prepare drafts; cannot release without human approval.
+6. Follow-up — track order confirmations and delivery updates.
+7. Inventory Management — monitor stock and reorder thresholds.
+8. Demand Forecasting — forecast material requirements from supplied history.
 
 ## Repository structure
 
@@ -46,6 +46,8 @@ agents/
   smoke_test_client.py
 docs/
   AGENTS.md
+  DEPLOYMENT.md
+  SECURITY.md
 tests/
   test_procurement_rules.py
 .github/workflows/
@@ -61,15 +63,18 @@ README.md
 2. Create the Python environment and install `requirements.txt` inside the Codespace only.
 3. Configure separate private agent seeds as environment secrets.
 4. Run each agent in Codespaces and connect it to Agentverse using its Inspector link and **Connect → Mailbox**.
-5. Exchange the two `agent1q...` addresses through the documented environment variables.
-6. Keep the Codespace running while the agents need to process messages; mailbox mode queues messages while disconnected.
+5. Exchange the `agent1q...` addresses through the documented environment variables.
+6. Keep the Codespace running while agents need to process messages; mailbox mode queues messages while disconnected.
 
 See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
-## Important current limitation
+## Important current limitations
 
-The Supplier Research agent currently returns an explicit `research_provider_not_configured` status. It does not fabricate supplier names or claim that a live search has happened. A real supplier-data/search provider and source-verification workflow are still required.
+- Supplier Research currently returns `research_provider_not_configured`; it does not fabricate suppliers or claim a live search occurred.
+- RFQ, Negotiation, Purchase Order, Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
+- The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
+- The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
 
 ## Development status
 
-Phase 1 foundation is in progress. This repository is not yet a production-ready autonomous procurement system.
+The core routing and quotation-analysis foundation is implemented and CI-tested. The full nine-role procurement system is not yet production-ready.
