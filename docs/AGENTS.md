@@ -28,7 +28,7 @@ Build a modular procurement assistant that supports sourcing, RFQs, quotation ev
 ## Implemented foundation
 
 - Shared uAgents message models for supplier research and quotation analysis.
-- Procurement Manager routing and response relay for supplier research, RFQ and quotation analysis.
+- Procurement Manager routing and response relay for all eight specialist workflows.
 - Supplier Research request handler with safe explicit response when no live provider is configured.
 - Quotation Analysis agent with same-currency and same-quantity validation, transparent price/lead-time ranking, and separate display of payment terms.
 - RFQ agent that prepares an email draft and review checklist without sending it to suppliers.
