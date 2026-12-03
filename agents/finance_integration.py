@@ -154,6 +154,8 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         line_tax_rate = float(line.get("tax_rate", tax_rate))
         if qty <= 0 or price < 0 or discount < 0 or discount > 100 or line_tax_rate < 0 or line_tax_rate > 100:
             raise ValueError("كمية أو سعر أو نسبة خصم/ضريبة البند غير صالحة.")
+        if abs(line_tax_rate-tax_rate) > 0.0001:
+            raise ValueError("يجب أن تتطابق ضريبة جميع بنود PO مع نسبة الضريبة الرئيسية؛ الفواتير تدعم نسبة موحدة حالياً.")
         if not all(math.isfinite(x) for x in (qty, price, discount, line_tax_rate)):
             raise ValueError("قيم الكمية والسعر والخصم والضريبة يجب أن تكون أرقاماً محدودة.")
         line_subtotal = qty * price * (1 - discount / 100)
@@ -237,6 +239,8 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         if db.execute("SELECT 1 FROM invoices WHERE lower(po_reference)=lower(?) LIMIT 1",(po_reference,)).fetchone():
             raise ValueError("لا يمكن تعديل PO بعد تسجيل فاتورة مرتبطة به؛ يجب معالجة الفاتورة أولاً.")
         if meta["status"] not in ("approved","issued"): raise ValueError("حالة PO لا تسمح بالتعديل.")
+        if any(abs(x[7]-float(meta["tax_rate"] or 0)) > 0.0001 for x in normalized):
+            raise ValueError("يجب أن تتطابق ضريبة جميع بنود PO المعدل مع نسبة الضريبة الرئيسية.")
         base_subtotal = sum(x[8] for x in normalized)
         global_discount = float(meta["discount_amount"] or 0)
         if global_discount > base_subtotal + 1e-8: raise ValueError("الخصم المسجل يتجاوز قيمة البنود بعد التعديل.")
@@ -251,6 +255,8 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
             allocated.append(item[:8]+(item[8],allocation,line_tax,round(taxable+line_tax,2)))
         normalized = allocated
         shipping_tax = round(float(meta["shipping_cost"] or 0)*float(meta["tax_rate"] or 0)/100,2)
+        if db.execute("SELECT 1 FROM purchase_order_revisions WHERE lower(po_reference)=lower(?) AND lower(revision_reference)=lower(?)",(po_reference,revision_reference)).fetchone():
+            raise ValueError("مرجع تعديل PO مستخدم مسبقاً.")
         old_lines = [dict(x) for x in db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?)",(po_reference,)).fetchall()]
         snapshot = json.dumps({"header":dict(head),"meta":dict(meta),"lines":old_lines},ensure_ascii=False,default=str)
         next_revision = int(meta["revision_no"] or 1) + 1
@@ -314,7 +320,7 @@ def link_invoice_to_po(invoice_id, actor):
     invoice = accounts.get_invoice(invoice_id)
     with accounts._connect() as db:
         _init(db)
-        po = db.execute("""SELECT h.*,m.supplier_id,m.status po_status,s.legal_name
+        po = db.execute("""SELECT h.*,m.supplier_id,m.status po_status,m.tax_rate po_tax_rate,s.legal_name
             FROM po_headers h JOIN finance_po_meta m ON m.po_reference=h.po_reference
             JOIN suppliers s ON s.supplier_id=m.supplier_id
             WHERE lower(h.po_reference)=lower(?)""", (invoice["po_reference"],)).fetchone()
@@ -326,6 +332,8 @@ def link_invoice_to_po(invoice_id, actor):
             raise ValueError("المورد في الفاتورة لا يطابق المورد المرتبط بأمر الشراء.")
         if po["currency"] != invoice["currency"]:
             raise ValueError("عملة الفاتورة لا تطابق عملة أمر الشراء.")
+        if abs(float(po["po_tax_rate"] or 0)-float(invoice["tax_rate"] or 0)) > 0.0001:
+            raise ValueError("نسبة ضريبة الفاتورة لا تطابق نسبة الضريبة المعتمدة في PO.")
         db.execute("UPDATE invoices SET supplier_id=? WHERE invoice_id=?",
                    (po["supplier_id"],invoice_id))
         accounts._event(db,invoice_id,"supplier_po_linked",actor,
