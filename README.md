@@ -18,6 +18,7 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 | Supplier Research agent | Secure request handling; live supplier search provider still required |
 | Quotation Analysis agent | Implemented; ranks comparable quotes by total price then lead time |
 | RFQ agent | Implemented; prepares reviewable RFQ email drafts and checklists |
+| Negotiation agent | Implemented; prepares human-reviewed counteroffer drafts from user-supplied targets |
 | Shared message models | Supplier research, RFQ and quotation analysis contracts implemented |
 | Procurement rules | Currency/quantity validation and human-approval guard implemented |
 | Smoke-test client | Added for end-to-end agent routing checks |
@@ -27,7 +28,6 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 
 1. Procurement Manager — coordinates workflow and agent requests.
 2. Supplier Research — add verified live supplier discovery and source capture.
-3. Negotiation — prepare recommendations; never contact suppliers autonomously.
 4. Purchase Order — prepare drafts; cannot release without human approval.
 5. Follow-up — track order confirmations and delivery updates.
 6. Inventory Management — monitor stock and reorder thresholds.
@@ -44,6 +44,7 @@ agents/
   supplier_research.py
   quotation_analysis.py
   rfq_agent.py
+  negotiation_agent.py
   smoke_test_client.py
 docs/
   AGENTS.md
@@ -72,7 +73,7 @@ See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), 
 ## Important current limitations
 
 - Supplier Research currently returns `research_provider_not_configured`; it does not fabricate suppliers or claim a live search occurred.
-- Negotiation, Purchase Order, Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
+- Purchase Order, Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
 - The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
 - The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
 
