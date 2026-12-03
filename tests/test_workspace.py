@@ -73,11 +73,53 @@ class WorkspaceTests(unittest.TestCase):
         for name in module.ADDRESS_VARIABLES:
             values[name] = "agent1" + name.lower().replace("_", "")
         values["NOVA_BRIDGE_API_TOKEN"] = "x" * 40
+        values["NOVA_API_URL"] = "https://nova-api-xpv0.onrender.com"
+        values["NOVA_API_TOKEN"] = "header.payload.signature"
         values["NOVA_ACCOUNTS_SESSION_SECRET"] = "s" * 48
         values["NOVA_ACCOUNTS_BOOTSTRAP_KEY"] = "b" * 32
         self.assertEqual(module.validate_environment(values), [])
         values[module.SEED_VARIABLES[1]] = values[module.SEED_VARIABLES[0]]
         self.assertTrue(any("must be unique" in error for error in module.validate_environment(values)))
+
+
+    def test_bridge_publishes_events_to_platform_with_jwt(self):
+        import asyncio
+        from agents import api_bridge
+
+        with mock.patch.object(api_bridge, "NOVA_API_URL", "https://nova-api-xpv0.onrender.com"), \
+             mock.patch.object(api_bridge, "NOVA_API_TOKEN", "header.payload.signature"), \
+             mock.patch.object(api_bridge.requests, "post") as post:
+            post.return_value.raise_for_status.return_value = None
+            result = asyncio.run(api_bridge.publish_agent_event(
+                company_id="company-1",
+                request_id="PR-1",
+                rfq_id="RFQ-1",
+                event_type="request_status",
+                source_agent="procurement_manager",
+                payload={"status": "in_progress"},
+            ))
+
+        self.assertTrue(result)
+        args, kwargs = post.call_args
+        self.assertEqual(args[0], "https://nova-api-xpv0.onrender.com/agents/events")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer header.payload.signature")
+        self.assertEqual(kwargs["json"]["company_id"], "company-1")
+        self.assertEqual(kwargs["json"]["request_id"], "PR-1")
+
+    def test_bridge_does_not_publish_without_jwt(self):
+        import asyncio
+        from agents import api_bridge
+
+        with mock.patch.object(api_bridge, "NOVA_API_TOKEN", ""):
+            result = asyncio.run(api_bridge.publish_agent_event(
+                company_id="company-1",
+                request_id="PR-1",
+                rfq_id="RFQ-1",
+                event_type="request_status",
+                source_agent="procurement_manager",
+                payload={"status": "in_progress"},
+            ))
+        self.assertFalse(result)
 
     def test_purchase_order_query_is_hard_blocked_from_release(self):
         manager = (ROOT / "agents" / "procurement_manager.py").read_text()
