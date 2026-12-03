@@ -480,7 +480,9 @@ async def import_finance_purchase_order(request: Request, user: dict = Depends(c
             quotation_reference=data.get("quotation_reference",""),
             po_date=data.get("po_date",""), delivery_date=data.get("delivery_date",""),
             delivery_location=data.get("delivery_location",""),
-            payment_terms=data.get("payment_terms",""), incoterms=data.get("incoterms",""),\n            discount_amount=data.get("discount_amount",0), shipping_cost=data.get("shipping_cost",0),\n            tax_rate=data.get("tax_rate",0))
+            payment_terms=data.get("payment_terms",""), incoterms=data.get("incoterms",""),
+            discount_amount=data.get("discount_amount",0), shipping_cost=data.get("shipping_cost",0),
+            tax_rate=data.get("tax_rate",0))
         return {"purchase_order": po}
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
