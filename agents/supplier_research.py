@@ -51,8 +51,12 @@ async def research_supplier_request(
         ctx.logger.warning("Rejected supplier research request from an untrusted sender.")
         return
 
-    if not msg.request_id.strip() or not msg.material.strip() or not math.isfinite(msg.required_quantity)
-        or msg.required_quantity <= 0:
+    if (
+        not msg.request_id.strip()
+        or not msg.material.strip()
+        or not math.isfinite(msg.required_quantity)
+        or msg.required_quantity <= 0
+    ):
         await ctx.send(
             sender,
             SupplierResearchResponse(
