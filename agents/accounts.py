@@ -373,13 +373,13 @@ def match_invoice(invoice_id, actor):
                              (invoice["po_reference"],)).fetchone()
         lines=db.execute("SELECT * FROM invoice_lines WHERE invoice_id=?", (invoice_id,)).fetchall()
         results=[]
+        issues=[]
         if not po_header:
             issues.append("لا يوجد سجل رأس أمر شراء معتمد لهذا الرقم؛ أدخل بيانات المورد ومرجع اعتماد PO.")
         elif po_header["supplier_name"].strip().casefold() != invoice["supplier_name"].strip().casefold():
             issues.append("اسم المورد في الفاتورة لا يطابق المورد المسجل في أمر الشراء.")
         elif po_header["currency"] != invoice["currency"]:
             issues.append("عملة الفاتورة لا تطابق عملة أمر الشراء.")
-        issues=[]
         for line in lines:
             po=db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?)",
                           (invoice["po_reference"],line["item_code"])).fetchone()
