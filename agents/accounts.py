@@ -25,7 +25,7 @@ from reportlab.pdfgen import canvas
 MAX_INVOICE_BYTES = 10 * 1024 * 1024
 DATA_DIR = Path(os.getenv("NOVA_ACCOUNTS_DATA_DIR", "data/accounts"))
 DB_PATH = Path(os.getenv("NOVA_ACCOUNTS_DB_PATH", str(DATA_DIR / "accounts.sqlite3")))
-ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}
 VALID_ROLES = {"accounts_clerk", "accounts_manager", "procurement_viewer"}
 SESSION_SECRET = os.getenv("NOVA_ACCOUNTS_SESSION_SECRET", "")
 SESSION_TTL = 8 * 60 * 60
@@ -99,8 +99,17 @@ def _event(db, invoice_id, event, actor, note="", reference=""):
                 note[:1000], reference[:160], _now()))
 
 
+def _open_image(image_bytes: bytes):
+    try:
+        from pillow_heif import register_heif_opener
+        register_heif_opener()
+    except ImportError:
+        pass
+    return Image.open(io.BytesIO(image_bytes))
+
+
 def image_to_pdf(image_bytes: bytes) -> bytes:
-    with Image.open(io.BytesIO(image_bytes)) as source:
+    with _open_image(image_bytes) as source:
         if source.width * source.height > 30_000_000:
             raise ValueError("الصورة تتجاوز الحد الآمن للأبعاد.")
         image = ImageOps.exif_transpose(source).convert("RGB")
@@ -146,7 +155,7 @@ def save_invoice(*, content, content_type, original_name, supplier_name, invoice
         except Exception as exc:
             raise ValueError("تعذرت قراءة الصورة. استخدم JPG أو PNG أو WEBP.") from exc
     else:
-        raise ValueError("الصيغ المقبولة: PDF أو JPG أو PNG أو WEBP.")
+        raise ValueError("الصيغ المقبولة: PDF أو JPG أو PNG أو WEBP أو HEIC.")
     invoice_id = "INV-" + uuid.uuid4().hex[:12].upper()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     target = DATA_DIR / (invoice_id + ".pdf")
@@ -217,12 +226,12 @@ def ocr_document(content: bytes, content_type: str, languages: str = "eng+ara") 
             doc.close()
             text = "\n".join(chunks)
         elif content_type in ALLOWED_IMAGE_TYPES:
-            image = Image.open(io.BytesIO(content))
+            image = _open_image(content)
             if image.width * image.height > 30_000_000:
                 raise ValueError("الصورة تتجاوز الحد الآمن للأبعاد.")
             text = pytesseract.image_to_string(ImageOps.exif_transpose(image), lang=languages)
         else:
-            raise ValueError("صيغة OCR المدعومة PDF أو JPG أو PNG أو WEBP.")
+            raise ValueError("صيغة OCR المدعومة PDF أو JPG أو PNG أو WEBP أو HEIC.")
         return {"text": text[:20000], "pages_limit": 5,
                 "notice": "النص المستخرج مسودة آلية وقد يحتوي أخطاء؛ راجع الأصل قبل اعتماد أي رقم."}
     except ValueError:
