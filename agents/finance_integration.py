@@ -164,9 +164,9 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         if existing: raise ValueError("أمر الشراء مسجل بالفعل؛ لا يمكن استبدال بياناته بعد الاعتماد.")
         if pr_reference:
             pr = db.execute("SELECT status,po_reference FROM purchase_requests WHERE request_id=?", (pr_reference.strip(),)).fetchone()
-            if not pr or pr["status"] not in ("approved", "converted_to_po"):
-                raise ValueError("يجب ربط PO بطلب شراء موجود ومعتمد.")
-            if pr["status"] == "converted_to_po" and pr["po_reference"] != po_reference:
+            if not pr or pr["status"] != "converted_to_po":
+                raise ValueError("يجب تحويل طلب الشراء المعتمد إلى رقم PO أولاً.")
+            if pr["po_reference"] != po_reference:
                 raise ValueError("رقم PO لا يطابق رقم الأمر المرتبط بطلب الشراء.")
         db.execute("INSERT INTO po_headers (po_reference,supplier_name,currency,approved_reference,updated_by,updated_at,supplier_id) VALUES (?,?,?,?,?,?,?)",
                    (po_reference,supplier["legal_name"],currency,approval_reference,actor,_now(),supplier_id))
