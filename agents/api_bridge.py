@@ -128,12 +128,6 @@ def _get_platform_companies() -> list[dict[str, Any]]:
     ]
 
 
-@app.get("/api/platform/companies")
-async def list_platform_companies(_token: str = Depends(authenticate)) -> list[dict[str, Any]]:
-    """Expose the JWT user's company list without exposing the JWT to the browser."""
-    return await asyncio.to_thread(_get_platform_companies)
-
-
 def _require_platform_company(company_id: str) -> None:
     if not company_id.strip():
         raise HTTPException(status_code=422, detail="Select a NOVA procurement company.")
@@ -216,6 +210,11 @@ async def authenticate(
     bucket.append(now)
     return credentials.credentials
 
+
+@app.get("/api/platform/companies")
+async def list_platform_companies(_token: str = Depends(authenticate)) -> list[dict[str, Any]]:
+    """Expose the JWT user's company list without exposing the JWT to the browser."""
+    return await asyncio.to_thread(_get_platform_companies)
 
 
 @app.post("/api/rfq-team/start")
