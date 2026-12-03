@@ -246,7 +246,7 @@ def link_invoice_to_po(invoice_id, actor):
             WHERE lower(h.po_reference)=lower(?)""", (invoice["po_reference"],)).fetchone()
         if not po:
             raise ValueError("أمر الشراء غير موجود في سجل أوامر الشراء المعتمدة.")
-        if po["po_status"] != "approved":
+        if po["po_status"] not in ("approved", "issued", "partially_received", "completed"):
             raise ValueError("أمر الشراء ليس معتمداً.")
         if po["legal_name"].casefold() != invoice["supplier_name"].strip().casefold():
             raise ValueError("المورد في الفاتورة لا يطابق المورد المرتبط بأمر الشراء.")
