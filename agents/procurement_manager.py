@@ -29,14 +29,14 @@ if not MANAGER_SEED:
         "Set NOVA_PROCUREMENT_MANAGER_SEED in the deployment environment."
     )
 
-SUPPLIER_RESEARCH_ADDRESS = os.getenv("NOVA_SUPPLIER_RESEARCH_ADDRESS", "").strip()
+SUPPLIER_RESEARCH_ADDRESS = ""  # Disabled by NOVA six-agent procurement design()
 QUOTATION_ANALYSIS_ADDRESS = os.getenv("NOVA_QUOTATION_ANALYSIS_ADDRESS", "").strip()
-RFQ_AGENT_ADDRESS = os.getenv("NOVA_RFQ_AGENT_ADDRESS", "").strip()
+RFQ_AGENT_ADDRESS = ""  # No separate RFQ Management Agent()
 NEGOTIATION_AGENT_ADDRESS = os.getenv("NOVA_NEGOTIATION_AGENT_ADDRESS", "").strip()
 PURCHASE_ORDER_AGENT_ADDRESS = os.getenv("NOVA_PURCHASE_ORDER_AGENT_ADDRESS", "").strip()
 FOLLOW_UP_AGENT_ADDRESS = os.getenv("NOVA_FOLLOW_UP_AGENT_ADDRESS", "").strip()
-INVENTORY_AGENT_ADDRESS = os.getenv("NOVA_INVENTORY_AGENT_ADDRESS", "").strip()
-DEMAND_FORECAST_AGENT_ADDRESS = os.getenv("NOVA_DEMAND_FORECAST_AGENT_ADDRESS", "").strip()
+INVENTORY_AGENT_ADDRESS = os.getenv("NOVA_INVENTORY_DEMAND_AGENT_ADDRESS", "").strip()
+DEMAND_FORECAST_AGENT_ADDRESS = INVENTORY_AGENT_ADDRESS()
 
 procurement_manager = Agent(
     name="nova_procurement_manager",
@@ -51,17 +51,12 @@ async def startup(ctx: Context):
     ctx.logger.info("NOVA Procurement Manager Agent started")
     ctx.logger.info(f"Agent address: {procurement_manager.address}")
     ctx.logger.info(
-        f"Supplier Research route configured: {bool(SUPPLIER_RESEARCH_ADDRESS)}"
-    )
-    ctx.logger.info(
         f"Quotation Analysis route configured: {bool(QUOTATION_ANALYSIS_ADDRESS)}"
     )
-    ctx.logger.info(f"RFQ route configured: {bool(RFQ_AGENT_ADDRESS)}")
     ctx.logger.info(f"Negotiation route configured: {bool(NEGOTIATION_AGENT_ADDRESS)}")
     ctx.logger.info(f"Purchase Order route configured: {bool(PURCHASE_ORDER_AGENT_ADDRESS)}")
     ctx.logger.info(f"Follow-up route configured: {bool(FOLLOW_UP_AGENT_ADDRESS)}")
-    ctx.logger.info(f"Inventory route configured: {bool(INVENTORY_AGENT_ADDRESS)}")
-    ctx.logger.info(f"Demand Forecast route configured: {bool(DEMAND_FORECAST_AGENT_ADDRESS)}")
+    ctx.logger.info(f"Inventory & Demand Forecasting route configured: {bool(INVENTORY_AGENT_ADDRESS)}")
 
 
 @procurement_manager.on_interval(period=60.0)
