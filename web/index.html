@@ -81,7 +81,7 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <button class="action" id="saveSupplier" type="button">حفظ المورد</button>
 <div id="supplierStatus" class="status"></div>
 </div>
-<h4>2. استيراد أمر شراء معتمد وربطه بالمورد</h4>
+<div id="poAdmin" hidden><h4>2. استيراد أمر شراء معتمد وربطه بالمورد</h4>
 <label>المورد المسجل</label><select id="poSupplier"></select>
 <div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
 <div><label>رقم أمر الشراء PO</label><input id="financePORef"></div>
@@ -92,14 +92,14 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <textarea id="financePOLines" rows="5">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100}]</textarea>
 <button class="action primary" id="importFinancePO" type="button">استيراد PO المعتمد</button>
 <div id="poImportStatus" class="status"></div>
-<div id="poRegister" class="small"></div>
+<div id="poRegister" class="small"></div></div>
 <hr>
 <h4>3. ربط الفاتورة بأمر الشراء والمورد</h4>
 <label>الفاتورة</label><select id="linkInvoiceSelect"></select>
 <button class="action" id="linkInvoicePO" type="button">مطابقة المورد وPO وربط السجلات</button>
 <div id="linkStatus" class="status"></div>
 <hr>
-<h4>4. جدول الدفعات والأرصدة</h4>
+<div id="paymentAdmin" hidden><h4>4. جدول الدفعات والأرصدة</h4>
 <label>الفاتورة</label><select id="paymentInvoiceSelect"></select>
 <div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
 <div><label>مبلغ الدفعة الجزئية</label><input id="installmentAmount" type="number" min="0.01" step="0.01"></div>
@@ -240,7 +240,7 @@ let accountsUser=null, invoiceDraftLines=[];
 const $=id=>document.getElementById(id);
 async function accountRequest(path,options={}){const res=await fetch(path,{credentials:"same-origin",...options});let data={};try{data=await res.json()}catch{}if(!res.ok)throw Error(data.detail||("HTTP "+res.status));return data}
 async function initAccounts(){try{const s=await accountRequest("/api/accounts/bootstrap-status");$("accountsBootstrap").hidden=!s.bootstrap_required;$("accountsLogin").hidden=s.bootstrap_required;if(!s.session_configured)$("authStatus").textContent="يجب ضبط NOVA_ACCOUNTS_SESSION_SECRET في Codespaces Secrets." ;const m=await accountRequest("/api/accounts/me");accountsUser=m.user;showAccountsWorkspace();}catch(e){$("accountsAuth").hidden=false;$("accountsWorkspace").hidden=true;}}
-function showAccountsWorkspace(){$("accountsAuth").hidden=true;$("accountsWorkspace").hidden=false;$("accountsIdentity").textContent=accountsUser.username+" — "+accountsUser.role;$("managerEvidence").hidden=accountsUser.role!=="accounts_manager";$("managerReview").hidden=accountsUser.role!=="accounts_manager";$("userAdmin").hidden=accountsUser.role!=="accounts_manager";$("invoiceIntake").hidden=accountsUser.role==="procurement_viewer";$("procurementEvidence").hidden=accountsUser.role==="procurement_viewer";refreshInvoices();loadReports();}
+function showAccountsWorkspace(){$("accountsAuth").hidden=true;$("accountsWorkspace").hidden=false;$("accountsIdentity").textContent=accountsUser.username+" — "+accountsUser.role;const manager=accountsUser.role==="accounts_manager";$("managerEvidence").hidden=!manager;$("managerReview").hidden=!manager;$("userAdmin").hidden=!manager;$("supplierAdmin").hidden=!manager;$("poAdmin").hidden=!manager;$("paymentAdmin").hidden=!manager;$("invoiceIntake").hidden=accountsUser.role==="procurement_viewer";$("procurementEvidence").hidden=accountsUser.role==="procurement_viewer";refreshInvoices();loadReports();refreshFinanceIntegration();}
 $("accountsBootstrap").addEventListener("submit",async e=>{e.preventDefault();try{const data=await accountRequest("/api/accounts/bootstrap",{method:"POST",headers:{"Content-Type":"application/json","X-Accounts-Bootstrap-Key":$("bootstrapKey").value},body:JSON.stringify({username:$("bootstrapUser").value,password:$("bootstrapPass").value})});$("authStatus").textContent=data.message;await initAccounts()}catch(e){$("authStatus").textContent=e.message}});
 $("accountsLogin").addEventListener("submit",async e=>{e.preventDefault();try{const data=await accountRequest("/api/accounts/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("loginUser").value,password:$("loginPass").value})});accountsUser=data.user;showAccountsWorkspace()}catch(e){$("authStatus").textContent=e.message}});
 $("accountsLogout").onclick=async()=>{try{await accountRequest("/api/accounts/logout",{method:"POST"});accountsUser=null;$("accountsAuth").hidden=false;$("accountsWorkspace").hidden=true;initAccounts()}catch(e){$("authStatus").textContent=e.message}};
