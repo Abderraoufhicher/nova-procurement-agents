@@ -6,6 +6,7 @@ an external bank/payment action and never executed by this module.
 """
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -48,6 +49,7 @@ def _init(db):
         columns = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
         if "supplier_id" not in columns: db.execute(f"ALTER TABLE {table} ADD COLUMN supplier_id TEXT")
     meta_columns = {r["name"] for r in db.execute("PRAGMA table_info(finance_po_meta)")}
+    if "revision_no" not in meta_columns: db.execute("ALTER TABLE finance_po_meta ADD COLUMN revision_no INTEGER NOT NULL DEFAULT 1")
     for name in ("pr_reference","quotation_reference","po_date","delivery_date","delivery_location","payment_terms","incoterms"):
         if name not in meta_columns: db.execute(f"ALTER TABLE finance_po_meta ADD COLUMN {name} TEXT NOT NULL DEFAULT \"\"")
     line_columns = {r["name"] for r in db.execute("PRAGMA table_info(po_lines)")}
@@ -159,6 +161,52 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
                    ("POEVT-"+uuid.uuid4().hex[:12],po_reference,"registered",actor,"Approved PO imported atomically",approval_reference,_now()))
     return get_purchase_order(po_reference)
 
+
+def revise_purchase_order(po_reference, lines, revision_reference, actor, note=""):
+    """Create a controlled PO revision before any receipt or invoice exists."""
+    revision_reference = _clean(revision_reference, "مرجع تعديل PO", 120)
+    if not isinstance(lines, list) or not lines or len(lines) > 200:
+        raise ValueError("يجب إدخال 1 إلى 200 بند للتعديل.")
+    normalized, seen = [], set()
+    for line in lines:
+        code = _clean(line.get("item_code"), "رمز الصنف", 80)
+        if code.casefold() in seen: raise ValueError("رمز الصنف مكرر داخل التعديل.")
+        seen.add(code.casefold())
+        qty, price = float(line.get("quantity", 0)), float(line.get("unit_price", -1))
+        if qty <= 0 or price < 0: raise ValueError("كمية أو سعر البند غير صالح.")
+        normalized.append((code,str(line.get("description",""))[:300],qty,price,
+                           str(line.get("unit",""))[:30],str(line.get("specification",""))[:300]))
+    with accounts._connect() as db:
+        _init(db)
+        head = db.execute("SELECT * FROM po_headers WHERE lower(po_reference)=lower(?)", (po_reference,)).fetchone()
+        meta = db.execute("SELECT * FROM finance_po_meta WHERE lower(po_reference)=lower(?)", (po_reference,)).fetchone()
+        if not head or not meta: raise KeyError(po_reference)
+        if meta["status"] not in ("approved","issued"): raise ValueError("حالة PO لا تسمح بالتعديل.")
+        if db.execute("SELECT 1 FROM grn_lines WHERE lower(po_reference)=lower(?) LIMIT 1",(po_reference,)).fetchone():
+            raise ValueError("لا يمكن تعديل PO بعد تسجيل أي استلام GRN؛ استخدم إجراء تغيير منفصل موثق.")
+        if db.execute("SELECT 1 FROM invoices WHERE lower(po_reference)=lower(?) LIMIT 1",(po_reference,)).fetchone():
+            raise ValueError("لا يمكن تعديل PO بعد تسجيل فاتورة مرتبطة به؛ يجب معالجة الفاتورة أولاً.")
+        old_lines = [dict(x) for x in db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?)",(po_reference,)).fetchall()]
+        snapshot = json.dumps({"header":dict(head),"meta":dict(meta),"lines":old_lines},ensure_ascii=False,default=str)
+        next_revision = int(meta["revision_no"] or 1) + 1
+        db.execute("CREATE TABLE IF NOT EXISTS purchase_order_revisions (revision_id TEXT PRIMARY KEY, po_reference TEXT NOT NULL, revision_no INTEGER NOT NULL, revision_reference TEXT NOT NULL, snapshot_json TEXT NOT NULL, changed_by TEXT NOT NULL, changed_at TEXT NOT NULL, note TEXT NOT NULL)")
+        db.execute("INSERT INTO purchase_order_revisions VALUES (?,?,?,?,?,?,?,?)",
+            ("POREV-"+uuid.uuid4().hex[:12],po_reference,next_revision,revision_reference,snapshot,actor,_now(),str(note)[:1000]))
+        db.execute("DELETE FROM po_lines WHERE lower(po_reference)=lower(?)",(po_reference,))
+        for code,desc,qty,price,unit,spec in normalized:
+            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification) VALUES (?,?,?,?,?,?,?,?,?)",
+                ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,head["currency"],unit,spec))
+        db.execute("UPDATE finance_po_meta SET revision_no=? WHERE po_reference=?",(next_revision,head["po_reference"]))
+        db.execute("INSERT INTO purchase_order_events VALUES (?,?,?,?,?,?,?)",
+            ("POEVT-"+uuid.uuid4().hex[:12],head["po_reference"],"revised",actor,str(note)[:1000],revision_reference,_now()))
+    return get_purchase_order(po_reference)
+
+def purchase_order_history(po_reference):
+    with accounts._connect() as db:
+        _init(db)
+        rows = db.execute("SELECT * FROM purchase_order_events WHERE lower(po_reference)=lower(?) ORDER BY created_at",(po_reference,)).fetchall()
+        revisions = db.execute("SELECT revision_no,revision_reference,changed_by,changed_at,note FROM purchase_order_revisions WHERE lower(po_reference)=lower(?) ORDER BY revision_no",(po_reference,)).fetchall() if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='purchase_order_revisions'").fetchone() else []
+    return {"events":[dict(x) for x in rows],"revisions":[dict(x) for x in revisions]}
 def get_purchase_order(po_reference):
     with accounts._connect() as db:
         _init(db)
