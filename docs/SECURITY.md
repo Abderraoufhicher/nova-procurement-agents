@@ -41,16 +41,16 @@ The Accounts module now has individual staff accounts and role checks, but the s
 
 ## Accounts invoice handling
 
-- Invoice upload and download endpoints use the same bearer token as the procurement bridge. This is shared-token access, not individual accounts-user authentication or role-based access.
+- Invoice upload and download endpoints require an individual Accounts staff session. The shared bearer token is used only for the procurement agent bridge.
 - Uploaded files are restricted to PDF/JPG/PNG/WEBP/HEIC/HEIF and 10 MB; image files are converted to PDF. The upload endpoint validates PDF signatures and rejects duplicate supplier/invoice-number pairs.
 - Invoice PDFs and metadata are stored locally in the Codespace (`data/accounts/`). Do not treat this as durable accounting storage; back up files and database and restrict Codespaces access.
-- The application does not OCR invoice content, scan files for malware, validate tax rules, or execute payments. Staff must review invoice data and PO/receipt evidence before approval.
+- Optional OCR extracts Arabic/English text when Tesseract is installed; extracted text is untrusted and must be checked. The application does not scan files for malware or implement jurisdiction-specific tax filing. It never executes payments.
 
 
 ## Accounts & Finance authentication and controls
 
 - Accounts staff authenticate with individual accounts, not the shared procurement bridge token. Passwords are salted PBKDF2-HMAC-SHA256 hashes; signed sessions use `NOVA_ACCOUNTS_SESSION_SECRET`, HttpOnly/Secure/SameSite=Strict cookies and an eight-hour expiry.
-- The first manager is created only while the user table is empty and only with `NOVA_ACCOUNTS_BOOTSTRAP_KEY`. Remove the bootstrap secret after first use. Manager-only actions include user creation, PO evidence registration, invoice approval/rejection, payment scheduling and payment recording.
+- The first manager is created only while the user table is empty and only with `NOVA_ACCOUNTS_BOOTSTRAP_KEY`. Rotate the bootstrap secret after first use; the bootstrap endpoint then remains closed. Manager-only actions include user creation, PO evidence registration, invoice approval/rejection, payment scheduling and payment recording.
 - Accounts Clerks can upload invoices and enter invoice lines/run matching. Procurement Viewers have read-only access.
 - Three-way matching checks PO header supplier/currency, item code, PO quantity, GRN received quantity, unit price, invoice subtotal/tax/total arithmetic. It relies on source records manually entered by a manager until direct PO/GRN synchronization is built.
 - OCR requires the Tesseract binary plus Arabic and English language packs in Codespaces. Extracted text is untrusted draft text and never automatically approves or posts an invoice.
