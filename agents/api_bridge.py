@@ -450,6 +450,23 @@ async def get_finance_purchase_order(po_reference: str, user: dict = Depends(cur
         raise HTTPException(status_code=404, detail="Purchase order not found.") from exc
 
 
+@app.get("/api/accounts/purchase-orders/{po_reference}/history")
+async def get_purchase_order_history(po_reference: str, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
+    try: return finance_integration.purchase_order_history(po_reference)
+    except KeyError as exc: raise HTTPException(status_code=404, detail="Purchase order not found.") from exc
+
+@app.post("/api/accounts/purchase-orders/{po_reference}/revise")
+async def revise_finance_purchase_order(po_reference: str, request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        po = finance_integration.revise_purchase_order(po_reference, data["lines"], data["revision_reference"],
+                                                       user["username"], data.get("note",""))
+        return {"purchase_order": po}
+    except KeyError as exc: raise HTTPException(status_code=404, detail="Purchase order not found.") from exc
+    except (TypeError, ValueError) as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
 @app.post("/api/accounts/purchase-orders/import")
 async def import_finance_purchase_order(request: Request, user: dict = Depends(current_accounts_user)):
     require_accounts_role(user, "accounts_manager")
