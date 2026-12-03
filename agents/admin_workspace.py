@@ -254,7 +254,7 @@ def build_excel(role="accounts_manager"):
       ("Payments", "SELECT payment_id,invoice_id,due_date,amount,currency,status,payment_reference,recorded_by,recorded_at FROM payment_schedule ORDER BY due_date"),
       ("Invoice Lines", "SELECT line_id,invoice_id,item_code,description,quantity,unit_price,line_total FROM invoice_lines"),
       ("GRN Lines", "SELECT grn_line_id,po_reference,item_code,received_quantity,grn_reference,received_date FROM grn_lines"),
-      ("PO Lines", "SELECT line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification,discount_rate,tax_rate,line_subtotal,line_tax,line_total FROM po_lines"),
+      ("PO Lines", "SELECT line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification,discount_rate,tax_rate,line_subtotal,line_tax,line_total,overall_discount FROM po_lines"),
       ("PO History", "SELECT * FROM purchase_order_events ORDER BY created_at DESC"),
       ("PO Revisions", "SELECT revision_no,po_reference,revision_reference,changed_by,changed_at,note FROM purchase_order_revisions ORDER BY changed_at DESC"),
       ("Audit", "SELECT * FROM workspace_audit ORDER BY event_id DESC"),
