@@ -66,7 +66,7 @@ async def request_size_guard(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         length = request.headers.get("content-length")
         limit = (MAX_UPLOAD_REQUEST_BYTES
-                 if request.url.path == "/api/accounts/invoices"
+                 if request.url.path in ("/api/accounts/invoices", "/api/accounts/ocr")
                  else MAX_BODY_BYTES)
         if length and length.isdigit() and int(length) > limit:
             return JSONResponse({"detail": "Request body too large."}, status_code=413)
