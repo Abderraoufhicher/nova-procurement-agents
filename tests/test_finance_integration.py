@@ -62,13 +62,16 @@ class FinanceIntegrationTests(unittest.TestCase):
         with accounts._connect() as db:
             db.execute("UPDATE invoices SET currency='USD' WHERE invoice_id=?",
                        (invoice["invoice_id"],))
-        with self.assertRaisesRegex(ValueError, "العملة"):
+        with self.assertRaisesRegex(ValueError, "عملة"):
             finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
 
     def test_installments_record_partial_then_full_payment(self):
         supplier, po = self.create_supplier_and_po()
         invoice = self.create_invoice()
         finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
+        accounts.add_grn_line(po_reference="PO-2026-100", item_code="BAR-01",
+            received_quantity=10, grn_reference="GRN-2026-100",
+            received_date="2026-12-02", actor="store")
         accounts.set_invoice_lines(invoice["invoice_id"], [
             {"item_code":"BAR-01","description":"Steel bar","quantity":10,"unit_price":100}
         ], "clerk")
