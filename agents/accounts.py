@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import os
 import secrets
 import shutil
@@ -338,7 +339,7 @@ def upsert_po_header(*, po_reference, supplier_name, currency, approved_referenc
     return {"po_reference":po_reference,"supplier_name":supplier_name,"status":"registered"}
 
 def upsert_po_line(*, po_reference, item_code, description, quantity, unit_price, currency, actor):
-    if not po_reference.strip() or not item_code.strip() or quantity <= 0 or unit_price < 0:
+    if not po_reference.strip() or not item_code.strip() or not math.isfinite(float(quantity)) or not math.isfinite(float(unit_price)) or quantity <= 0 or unit_price < 0:
         raise ValueError("بيانات بند أمر الشراء غير صالحة.")
     with _connect() as db:
         exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='finance_po_meta'").fetchone()
@@ -357,7 +358,9 @@ def upsert_po_line(*, po_reference, item_code, description, quantity, unit_price
     return {"po_reference": po_reference, "item_code": item_code, "saved_by": actor}
 
 def add_grn_line(*, po_reference, item_code, received_quantity, grn_reference, received_date, actor):
-    if not po_reference.strip() or not item_code.strip() or received_quantity <= 0 or not grn_reference.strip():
+    try: received_quantity = float(received_quantity)
+    except (TypeError, ValueError) as exc: raise ValueError("كمية الاستلام غير صالحة.") from exc
+    if not po_reference.strip() or not item_code.strip() or not math.isfinite(received_quantity) or received_quantity <= 0 or not grn_reference.strip():
         raise ValueError("بيانات الاستلام غير صالحة.")
     try: datetime.strptime(received_date, "%Y-%m-%d")
     except (TypeError, ValueError) as exc: raise ValueError("تاريخ الاستلام يجب أن يكون YYYY-MM-DD.") from exc
@@ -396,7 +399,7 @@ def set_invoice_lines(invoice_id, lines, actor):
         code=str(line.get("item_code","")).strip()
         desc=str(line.get("description","")).strip()
         qty=float(line.get("quantity",0)); price=float(line.get("unit_price",0))
-        if not code or qty <= 0 or price < 0:
+        if not code or not math.isfinite(qty) or not math.isfinite(price) or qty <= 0 or price < 0:
             raise ValueError("كل بند يحتاج رمز صنف وكمية موجبة وسعر غير سالب.")
         if code.casefold() in seen_codes: raise ValueError("رمز الصنف مكرر داخل الفاتورة؛ اجمع كمياته في بند واحد.")
         seen_codes.add(code.casefold())
