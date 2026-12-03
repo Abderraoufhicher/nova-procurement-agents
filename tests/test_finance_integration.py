@@ -138,7 +138,7 @@ class FinanceIntegrationTests(unittest.TestCase):
 
     def test_po_import_requires_an_approved_pr_when_reference_is_supplied(self):
         supplier = finance_integration.register_supplier(legal_name="PR Supplier LLC", actor="manager", currency="AED")
-        with self.assertRaisesRegex(ValueError, "طلب شراء موجود ومعتمد"):
+        with self.assertRaisesRegex(ValueError, "تحويل طلب الشراء المعتمد"):
             finance_integration.import_purchase_order(
                 po_reference="PO-BAD-PR", supplier_id=supplier["supplier_id"], currency="AED",
                 approval_reference="APP-BAD", actor="manager", pr_reference="PR-NOT-FOUND",
