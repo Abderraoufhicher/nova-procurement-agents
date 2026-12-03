@@ -77,3 +77,25 @@ class RFQPreparationResponse(Model):
     subject: str
     draft_body: str
     checklist: list[str]
+
+
+class NegotiationPlanRequest(Model):
+    request_id: str
+    supplier_name: str
+    current_unit_price: float
+    target_unit_price: float
+    currency: str
+    quantity: float
+    delivery_days: int
+    payment_terms: str
+    objectives: list[str]
+    constraints: list[str]
+
+
+class NegotiationPlanResponse(Model):
+    request_id: str
+    status: str
+    price_gap_percent: float
+    suggested_counteroffer: float
+    draft_message: str
+    review_notes: list[str]
