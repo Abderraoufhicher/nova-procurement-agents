@@ -136,3 +136,18 @@ The approved NOVA operating model is documented in [docs/SIX_AGENT_WORKFLOW.md](
 - Purchase request history and invoice history preserve business events; the API audit trail records request metadata only.
 
 See [docs/PHASE4.md](docs/PHASE4.md) for setup and limitations.
+
+
+## Live NOVA Platform company and event link
+
+Before using any of the six task tools, enter the **NOVA_BRIDGE_API_TOKEN** in the workspace and load the company list. The bridge calls the platform's authenticated `GET /procurement/companies` endpoint using the server-side `NOVA_API_TOKEN`; the platform JWT is never sent to the browser. Select the company that owns the purchase request. The workspace adds its `company_id` to the task request automatically.
+
+The bridge validates that the selected company is accessible to the JWT user before contacting an agent. After a successful agent response, it posts an idempotent event to `POST /agents/events` using the same JWT. The response includes `platform_event_status` (`persisted` or `not_confirmed`); do not treat an agent result as durably recorded when the status is not `persisted`.
+
+For direct RFQ-team start requests, include both `company_id` and the original `purchase_request_id` alongside `rfq_id`, `request_number`, `items` and `supplier_names`. The platform event retains the original purchase request and RFQ references.
+
+The agent bridge and the NOVA Platform use two different credentials:
+- `NOVA_BRIDGE_API_TOKEN`: random bridge password entered in the browser workspace.
+- `NOVA_API_TOKEN`: short-lived JWT access token issued by NOVA Platform for a user with an active procurement company membership. Store it only as a Codespaces secret or private server environment variable; refresh it after expiry. Never paste it into the browser workspace or commit it.
+
+The `/api/platform/companies` route and all task routes require the bridge bearer token. The platform JWT is used only by the bridge server for platform-to-platform calls.
