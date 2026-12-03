@@ -476,7 +476,7 @@ async def import_finance_purchase_order(request: Request, user: dict = Depends(c
             po_reference=data["po_reference"], supplier_id=data["supplier_id"],
             currency=data["currency"], approval_reference=data["approval_reference"],
             lines=data["lines"], actor=user["username"], source=data.get("source","manual"),
-            pr_reference=data.get("pr_reference",""),
+            pr_reference=data["pr_reference"],
             quotation_reference=data.get("quotation_reference",""),
             po_date=data.get("po_date",""), delivery_date=data.get("delivery_date",""),
             delivery_location=data.get("delivery_location",""),
