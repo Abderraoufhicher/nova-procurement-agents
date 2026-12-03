@@ -45,3 +45,14 @@ This implementation has no user accounts, role-based access, durable cloud audit
 - Uploaded files are restricted to PDF/JPG/PNG/WEBP and 10 MB; image files are converted to PDF. The upload endpoint validates PDF signatures and rejects duplicate supplier/invoice-number pairs.
 - Invoice PDFs and metadata are stored locally in the Codespace (`data/accounts/`). Do not treat this as durable accounting storage; back up files and database and restrict Codespaces access.
 - The application does not OCR invoice content, scan files for malware, validate tax rules, or execute payments. Staff must review invoice data and PO/receipt evidence before approval.
+
+
+## Accounts & Finance authentication and controls
+
+- Accounts staff authenticate with individual accounts, not the shared procurement bridge token. Passwords are salted PBKDF2-HMAC-SHA256 hashes; signed sessions use `NOVA_ACCOUNTS_SESSION_SECRET`, HttpOnly/Secure/SameSite=Strict cookies and an eight-hour expiry.
+- The first manager is created only while the user table is empty and only with `NOVA_ACCOUNTS_BOOTSTRAP_KEY`. Remove the bootstrap secret after first use. Manager-only actions include user creation, PO evidence registration, invoice approval/rejection, payment scheduling and payment recording.
+- Accounts Clerks can upload invoices and enter invoice lines/run matching. Procurement Viewers have read-only access.
+- Three-way matching checks PO header supplier/currency, item code, PO quantity, GRN received quantity, unit price, invoice subtotal/tax/total arithmetic. It relies on source records manually entered by a manager until direct PO/GRN synchronization is built.
+- OCR requires the Tesseract binary plus Arabic and English language packs in Codespaces. Extracted text is untrusted draft text and never automatically approves or posts an invoice.
+- Payment schedules are accounting records only. Recording an external payment requires a reference and does not call a bank or execute a transfer.
+- Local SQLite records and PDF files still require backups and access controls at the Codespaces level. This is not a certified accounting package or tax filing system.
