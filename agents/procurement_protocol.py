@@ -1,33 +1,6 @@
 from uagents import Model
 
 
-class SupplierCandidate(Model):
-    """A public discovery lead; verification_status must remain explicit."""
-    company_name: str
-    country: str
-    website: str
-    contact_email: str
-    notes: str
-    source_url: str = ""
-    retrieved_at: str = ""
-    verification_status: str = "unverified"
-
-
-class SupplierResearchRequest(Model):
-    request_id: str
-    material: str
-    specification: str
-    delivery_location: str
-    required_quantity: float
-
-
-class SupplierResearchResponse(Model):
-    request_id: str
-    status: str
-    summary: str
-    suppliers: list[SupplierCandidate]
-
-
 class QuotationLine(Model):
     supplier_name: str
     unit_price: float
@@ -59,27 +32,6 @@ class QuotationAnalysisResponse(Model):
     status: str
     summary: str
     ranked_quotations: list[RankedQuotation]
-
-
-class RFQPreparationRequest(Model):
-    request_id: str
-    material: str
-    specification: str
-    quantity: float
-    unit: str
-    delivery_location: str
-    required_delivery_date: str
-    response_deadline: str
-    payment_terms: str
-    requested_documents: list[str]
-
-
-class RFQPreparationResponse(Model):
-    request_id: str
-    status: str
-    subject: str
-    draft_body: str
-    checklist: list[str]
 
 
 class NegotiationPlanRequest(Model):
