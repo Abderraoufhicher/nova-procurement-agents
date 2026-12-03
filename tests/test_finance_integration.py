@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agents import accounts, finance_integration
+from agents import accounts, admin_workspace, finance_integration
 
 
 class FinanceIntegrationTests(unittest.TestCase):
@@ -19,14 +19,27 @@ class FinanceIntegrationTests(unittest.TestCase):
         self.data_patch.stop()
         self.temp.cleanup()
 
+    def create_approved_pr(self, po_reference):
+        request = admin_workspace.create_purchase_request({
+            "title": "Test PO request", "description": "Approved request for integration test",
+            "department": "Production", "quantity": 10, "unit": "pcs",
+            "needed_by": "2027-01-15"
+        }, "requester")
+        admin_workspace.review_purchase_request(request["request_id"], "approve", "purchase_manager")
+        admin_workspace.review_purchase_request(request["request_id"], "convert", "purchase_manager",
+                                                 po_reference=po_reference)
+        return request["request_id"]
+
     def create_supplier_and_po(self):
         supplier = finance_integration.register_supplier(
             legal_name="Steel Supplier LLC", actor="manager",
             supplier_code="STEEL-01", currency="AED", email="ap@example.test"
         )
+        pr_reference = self.create_approved_pr("PO-2026-100")
         po = finance_integration.import_purchase_order(
             po_reference="PO-2026-100", supplier_id=supplier["supplier_id"],
             currency="AED", approval_reference="APPROVED-PO-100", actor="manager",
+            pr_reference=pr_reference, po_date="2026-12-01",
             lines=[{"item_code":"BAR-01","description":"Steel bar","quantity":10,"unit_price":100}]
         )
         return supplier, po
@@ -98,6 +111,7 @@ class FinanceIntegrationTests(unittest.TestCase):
             finance_integration.import_purchase_order(
                 po_reference="PO-2026-100", supplier_id=other["supplier_id"],
                 currency="AED", approval_reference="APPROVAL-2", actor="manager",
+                pr_reference=po["pr_reference"], po_date="2026-12-01",
                 lines=[{"item_code":"BAR-01","quantity":10,"unit_price":100}]
             )
 
@@ -126,15 +140,27 @@ class FinanceIntegrationTests(unittest.TestCase):
 
     def test_po_line_discount_vat_shipping_and_total_are_calculated(self):
         supplier = finance_integration.register_supplier(legal_name="Tax Supplier LLC", actor="manager", currency="AED")
+        pr_reference = self.create_approved_pr("PO-COST-01")
         po = finance_integration.import_purchase_order(
             po_reference="PO-COST-01", supplier_id=supplier["supplier_id"], currency="AED",
-            approval_reference="APP-COST-01", actor="manager", discount_amount=10, shipping_cost=20, tax_rate=5,
+            approval_reference="APP-COST-01", actor="manager", pr_reference=pr_reference,
+            po_date="2026-12-01", discount_amount=10, shipping_cost=20, tax_rate=5,
             lines=[{"item_code":"X","description":"Part","quantity":10,"unit_price":100,"discount_rate":10}],
         )
-        self.assertEqual(po["po_subtotal"], 900)
-        self.assertEqual(po["po_tax_total"], 45)
-        self.assertEqual(po["po_total"], 955)
+        self.assertEqual(po["po_subtotal"], 890)
+        self.assertEqual(po["po_tax_total"], 45.5)
+        self.assertEqual(po["po_total"], 955.5)
+        self.assertEqual(po["lines"][0]["overall_discount"], 10)
         self.assertEqual(po["lines"][0]["unit"], "")
+
+    def test_po_import_rejects_empty_pr_reference(self):
+        supplier = finance_integration.register_supplier(legal_name="No PR Supplier LLC", actor="manager", currency="AED")
+        with self.assertRaisesRegex(ValueError, "مرجع طلب الشراء PR"):
+            finance_integration.import_purchase_order(
+                po_reference="PO-NO-PR", supplier_id=supplier["supplier_id"], currency="AED",
+                approval_reference="APP-NO-PR", actor="manager", po_date="2026-12-01",
+                lines=[{"item_code":"X","quantity":1,"unit_price":1}],
+            )
 
     def test_po_import_requires_an_approved_pr_when_reference_is_supplied(self):
         supplier = finance_integration.register_supplier(legal_name="PR Supplier LLC", actor="manager", currency="AED")
@@ -142,14 +168,15 @@ class FinanceIntegrationTests(unittest.TestCase):
             finance_integration.import_purchase_order(
                 po_reference="PO-BAD-PR", supplier_id=supplier["supplier_id"], currency="AED",
                 approval_reference="APP-BAD", actor="manager", pr_reference="PR-NOT-FOUND",
-                lines=[{"item_code":"X","quantity":1,"unit_price":1}],
+                po_date="2026-12-01", lines=[{"item_code":"X","quantity":1,"unit_price":1}],
             )
 
     def test_invoice_matches_discounted_po_net_unit_price(self):
         supplier = finance_integration.register_supplier(legal_name="Discount Supplier LLC", actor="manager", currency="AED")
+        pr_reference = self.create_approved_pr("PO-DISC-01")
         finance_integration.import_purchase_order(
             po_reference="PO-DISC-01", supplier_id=supplier["supplier_id"], currency="AED",
-            approval_reference="APP-DISC-01", actor="manager",
+            approval_reference="APP-DISC-01", actor="manager", pr_reference=pr_reference, po_date="2026-12-01",
             lines=[{"item_code":"X","quantity":10,"unit_price":100,"discount_rate":10,"tax_rate":5}],
         )
         invoice = accounts.save_invoice(content=b"%PDF-1.4\\ntest",content_type="application/pdf",
