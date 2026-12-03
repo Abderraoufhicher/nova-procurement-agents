@@ -19,6 +19,7 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 | Quotation Analysis agent | Implemented; ranks comparable quotes by total price then lead time |
 | RFQ agent | Implemented; prepares reviewable RFQ email drafts and checklists |
 | Negotiation agent | Implemented; prepares human-reviewed counteroffer drafts from user-supplied targets |
+| Purchase Order agent | Implemented; creates drafts only and hard-blocks release pending human approval |
 | Shared message models | Supplier research, RFQ and quotation analysis contracts implemented |
 | Procurement rules | Currency/quantity validation and human-approval guard implemented |
 | Smoke-test client | Added for end-to-end agent routing checks |
@@ -45,6 +46,7 @@ agents/
   quotation_analysis.py
   rfq_agent.py
   negotiation_agent.py
+  purchase_order_agent.py
   smoke_test_client.py
 docs/
   AGENTS.md
@@ -73,7 +75,7 @@ See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), 
 ## Important current limitations
 
 - Supplier Research currently returns `research_provider_not_configured`; it does not fabricate suppliers or claim a live search occurred.
-- Purchase Order, Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
+- Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
 - The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
 - The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
 
