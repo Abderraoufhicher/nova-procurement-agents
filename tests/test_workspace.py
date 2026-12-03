@@ -121,6 +121,45 @@ class WorkspaceTests(unittest.TestCase):
             ))
         self.assertFalse(result)
 
+
+    def test_workspace_selects_platform_company_and_reports_event_persistence(self):
+        page = (ROOT / "web" / "index.html").read_text()
+        self.assertIn('fetch("/api/platform/companies"', page)
+        self.assertIn('data.company_id=companyId', page)
+        self.assertIn('result.platform_event_status', page)
+        self.assertIn('id="platformCompany"', page)
+
+    def test_platform_company_lookup_uses_server_side_jwt(self):
+        from agents import api_bridge
+        with mock.patch.object(api_bridge, "NOVA_API_URL", "https://nova-api-xpv0.onrender.com"), \
+             mock.patch.object(api_bridge, "NOVA_API_TOKEN", "header.payload.signature"), \
+             mock.patch.object(api_bridge.requests, "get") as get:
+            get.return_value.json.return_value = [
+                {"id": "company-1", "name": "NOVA UAE", "country": "AE", "currency": "AED", "private": "ignored"}
+            ]
+            get.return_value.raise_for_status.return_value = None
+            companies = api_bridge._get_platform_companies()
+        self.assertEqual(companies, [
+            {"id": "company-1", "name": "NOVA UAE", "country": "AE", "currency": "AED"}
+        ])
+        args, kwargs = get.call_args
+        self.assertEqual(args[0], "https://nova-api-xpv0.onrender.com/procurement/companies")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer header.payload.signature")
+
+    def test_agent_task_requires_company_membership_before_processing(self):
+        from fastapi import HTTPException
+        from agents import api_bridge
+        with mock.patch.object(api_bridge, "_get_platform_companies", return_value=[{"id": "company-1"}]):
+            api_bridge._require_platform_company("company-1")
+            with self.assertRaises(HTTPException) as error:
+                api_bridge._require_platform_company("company-2")
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_agent_task_payload_requires_company_id_for_platform_event(self):
+        bridge = (ROOT / "agents" / "api_bridge.py").read_text()
+        self.assertIn('company_id = str(payload.get("company_id", "")).strip()', bridge)
+        self.assertIn('raise ValueError("company_id is required for platform event tracking")', bridge)
+
     def test_purchase_order_query_is_hard_blocked_from_release(self):
         manager = (ROOT / "agents" / "procurement_manager.py").read_text()
         self.assertIn("response.approval_required = True", manager)
