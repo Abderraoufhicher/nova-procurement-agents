@@ -43,7 +43,6 @@ agents/
   follow_up_agent.py
   inventory_demand_agent.py
   run_procurement_team.py
-  run_procurement_team.py
   smoke_test_client.py
 scripts/
   check_env.py
