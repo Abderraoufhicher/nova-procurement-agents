@@ -11,7 +11,7 @@ In GitHub, open repository **Settings → Secrets and variables → Codespaces**
 - All ten private seeds listed in `.env.example`: one unique seed for each of the nine agents plus the smoke-test client.
 - `NOVA_BRIDGE_API_TOKEN`: a random secret of at least 32 characters.
 - `NOVA_ACCOUNTS_SESSION_SECRET`: an independent random secret of at least 32 characters used to sign staff sessions.
-- `NOVA_ACCOUNTS_BOOTSTRAP_KEY`: a one-time random key of at least 24 characters for creating the first Accounts Manager. Remove it after bootstrap.
+- `NOVA_ACCOUNTS_BOOTSTRAP_KEY`: a one-time random key of at least 24 characters for creating the first Accounts Manager. Rotate it after bootstrap; the endpoint refuses any second bootstrap.
 
 Generate a token inside the Codespace with `python -c "import secrets; print(secrets.token_urlsafe(48))"`, then add that value as a Codespaces secret. Do not commit it or paste it into chat.
 - Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and all eight specialist address variables after the corresponding agents have been started and their addresses copied from their Inspector logs.
