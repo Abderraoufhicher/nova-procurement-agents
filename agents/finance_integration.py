@@ -282,7 +282,7 @@ def purchase_order_history(po_reference):
 def get_purchase_order(po_reference):
     with accounts._connect() as db:
         _init(db)
-        head = db.execute("""SELECT h.*,m.status po_status,m.source,m.approved_by,m.approved_at,m.pr_reference,m.quotation_reference,m.po_date,m.delivery_date,m.delivery_location,m.payment_terms,m.incoterms,m.revision_no,
+        head = db.execute("""SELECT h.*,m.status po_status,m.source,m.approved_by,m.approved_at,m.pr_reference,m.quotation_reference,m.po_date,m.delivery_date,m.delivery_location,m.payment_terms,m.incoterms,m.revision_no,m.discount_amount,m.shipping_cost,m.tax_rate,m.tax_amount,m.grand_total,
             s.supplier_code,s.legal_name supplier_legal_name,s.email supplier_email,
             s.phone supplier_phone,s.tax_number supplier_tax_number
             FROM po_headers h JOIN finance_po_meta m ON m.po_reference=h.po_reference
@@ -304,7 +304,7 @@ def list_purchase_orders():
     with accounts._connect() as db:
         _init(db)
         rows = db.execute("""SELECT h.po_reference,h.supplier_name,h.currency,h.approved_reference,
-            m.status,m.source,m.approved_by,m.approved_at,m.pr_reference,m.revision_no,s.supplier_id,s.supplier_code
+            m.status,m.source,m.approved_by,m.approved_at,m.pr_reference,m.revision_no,m.discount_amount,m.shipping_cost,m.tax_rate,m.tax_amount,m.grand_total,s.supplier_id,s.supplier_code
             FROM po_headers h JOIN finance_po_meta m ON m.po_reference=h.po_reference
             JOIN suppliers s ON s.supplier_id=m.supplier_id ORDER BY m.approved_at DESC LIMIT 500""").fetchall()
     return [dict(r) for r in rows]
