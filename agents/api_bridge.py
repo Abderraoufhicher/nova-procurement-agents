@@ -39,6 +39,7 @@ MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
 API_TOKEN = os.getenv("NOVA_BRIDGE_API_TOKEN", "").strip()
 QUERY_TIMEOUT = int(os.getenv("NOVA_BRIDGE_QUERY_TIMEOUT", "75"))
 MAX_BODY_BYTES = 32_768
+MAX_UPLOAD_REQUEST_BYTES = MAX_INVOICE_BYTES + 256_000
 RATE_LIMIT = int(os.getenv("NOVA_BRIDGE_RATE_LIMIT", "30"))
 RATE_WINDOW_SECONDS = 60
 
@@ -62,7 +63,10 @@ _hits: dict[str, deque[float]] = defaultdict(deque)
 async def request_size_guard(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+        limit = (MAX_UPLOAD_REQUEST_BYTES
+                 if request.url.path == "/api/accounts/invoices"
+                 else MAX_BODY_BYTES)
+        if length and length.isdigit() and int(length) > limit:
             return JSONResponse({"detail": "Request body too large."}, status_code=413)
     return await call_next(request)
 
