@@ -427,7 +427,16 @@ def match_invoice(invoice_id, actor):
                 issues.append(f"لا يوجد بند PO للصنف {line['item_code']}")
                 results.append({"item_code":line["item_code"],"result":"missing_po"})
                 continue
-            effective_po_price = float(po["unit_price"]) * (1 - float(po["discount_rate"] or 0) / 100)
+            line_discount = float(po["discount_rate"] or 0) if "discount_rate" in po.keys() else 0.0
+            global_discount = 0.0
+            meta_exists = db.execute("SELECT 1 FROM sqlite_master WHERE type=? AND name=?", ("table","finance_po_meta")).fetchone()
+            if meta_exists:
+                meta = db.execute("SELECT discount_amount FROM finance_po_meta WHERE lower(po_reference)=lower(?)", (invoice["po_reference"],)).fetchone()
+                if meta: global_discount = float(meta["discount_amount"] or 0)
+            po_items = db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?)", (invoice["po_reference"],)).fetchall()
+            po_base_total = sum(float(x["quantity"])*float(x["unit_price"])*(1-(float(x["discount_rate"] or 0) if "discount_rate" in x.keys() else 0)/100) for x in po_items)
+            global_factor = max(0.0,(po_base_total-global_discount)/po_base_total) if po_base_total else 1.0
+            effective_po_price = float(po["unit_price"]) * (1-line_discount/100) * global_factor
             price_ok=abs(float(line["unit_price"])-effective_po_price) <= max(0.01,abs(effective_po_price)*0.005)
             prior_invoiced = db.execute("""SELECT COALESCE(SUM(il.quantity),0) q
                 FROM invoice_lines il JOIN invoices i ON i.invoice_id=il.invoice_id
