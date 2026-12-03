@@ -238,8 +238,11 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
 def purchase_order_history(po_reference):
     with accounts._connect() as db:
         _init(db)
+        exists = db.execute("SELECT 1 FROM po_headers WHERE lower(po_reference)=lower(?)",(po_reference,)).fetchone()
+        if not exists: raise KeyError(po_reference)
         rows = db.execute("SELECT * FROM purchase_order_events WHERE lower(po_reference)=lower(?) ORDER BY created_at",(po_reference,)).fetchall()
-        revisions = db.execute("SELECT revision_no,revision_reference,changed_by,changed_at,note FROM purchase_order_revisions WHERE lower(po_reference)=lower(?) ORDER BY revision_no",(po_reference,)).fetchall() if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='purchase_order_revisions'").fetchone() else []
+        revisions_table = db.execute("SELECT 1 FROM sqlite_master WHERE type=? AND name=?",("table","purchase_order_revisions")).fetchone()
+        revisions = db.execute("SELECT revision_no,revision_reference,changed_by,changed_at,note FROM purchase_order_revisions WHERE lower(po_reference)=lower(?) ORDER BY revision_no",(po_reference,)).fetchall() if revisions_table else []
     return {"events":[dict(x) for x in rows],"revisions":[dict(x) for x in revisions]}
 def get_purchase_order(po_reference):
     with accounts._connect() as db:
