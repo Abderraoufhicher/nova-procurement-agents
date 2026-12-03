@@ -211,7 +211,7 @@ async def accounts_bootstrap(request: Request, response: Response):
     except (KeyError, ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     response.set_cookie("nova_accounts_session", token, httponly=True, secure=True,
-                        samesite="strict", max_age=accounts.SESSION_TTL, path="/api/accounts")
+                        samesite="strict", max_age=accounts.SESSION_TTL, path="/")
     return {"user": user, "message": "تم إنشاء مدير الحسابات الأول."}
 
 
@@ -238,13 +238,13 @@ async def accounts_login(request: Request, response: Response):
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     response.set_cookie("nova_accounts_session", token, httponly=True, secure=True,
-                        samesite="strict", max_age=accounts.SESSION_TTL, path="/api/accounts")
+                        samesite="strict", max_age=accounts.SESSION_TTL, path="/")
     return {"user": user}
 
 
 @app.post("/api/accounts/logout")
 async def accounts_logout(response: Response):
-    response.delete_cookie("nova_accounts_session", path="/api/accounts",
+    response.delete_cookie("nova_accounts_session", path="/",
                            httponly=True, secure=True, samesite="strict")
     return {"status": "logged_out"}
 
