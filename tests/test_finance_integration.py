@@ -1,0 +1,103 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from agents import accounts, finance_integration
+
+
+class FinanceIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.data_patch = patch.multiple(
+            accounts, DATA_DIR=root / "accounts", DB_PATH=root / "accounts" / "accounts.sqlite3"
+        )
+        self.data_patch.start()
+
+    def tearDown(self):
+        self.data_patch.stop()
+        self.temp.cleanup()
+
+    def create_supplier_and_po(self):
+        supplier = finance_integration.register_supplier(
+            legal_name="Steel Supplier LLC", actor="manager",
+            supplier_code="STEEL-01", currency="AED", email="ap@example.test"
+        )
+        po = finance_integration.import_purchase_order(
+            po_reference="PO-2026-100", supplier_id=supplier["supplier_id"],
+            currency="AED", approval_reference="APPROVED-PO-100", actor="manager",
+            lines=[{"item_code":"BAR-01","description":"Steel bar","quantity":10,"unit_price":100}]
+        )
+        return supplier, po
+
+    def create_invoice(self, supplier_name="Steel Supplier LLC"):
+        return accounts.save_invoice(
+            content=b"%PDF-1.4\\nminimal test pdf", content_type="application/pdf",
+            original_name="invoice.pdf", supplier_name=supplier_name,
+            invoice_number="INV-2026-100", po_reference="PO-2026-100",
+            invoice_date="2026-12-01", due_date="2027-01-01",
+            currency="AED", subtotal=1000, tax_amount=50, tax_rate=5,
+            total_amount=1050
+        )
+
+    def test_supplier_po_invoice_link_and_po_total(self):
+        supplier, po = self.create_supplier_and_po()
+        self.assertEqual(po["supplier_id"], supplier["supplier_id"])
+        self.assertEqual(po["po_total"], 1000)
+        invoice = self.create_invoice()
+        linked = finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
+        self.assertTrue(linked["linked"])
+        self.assertEqual(linked["supplier_id"], supplier["supplier_id"])
+
+    def test_invoice_supplier_mismatch_cannot_be_linked(self):
+        self.create_supplier_and_po()
+        invoice = self.create_invoice("Other Supplier LLC")
+        with self.assertRaisesRegex(ValueError, "المورد"):
+            finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
+
+    def test_currency_mismatch_cannot_be_linked(self):
+        self.create_supplier_and_po()
+        invoice = self.create_invoice()
+        with accounts._connect() as db:
+            db.execute("UPDATE invoices SET currency='USD' WHERE invoice_id=?",
+                       (invoice["invoice_id"],))
+        with self.assertRaisesRegex(ValueError, "العملة"):
+            finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
+
+    def test_installments_record_partial_then_full_payment(self):
+        supplier, po = self.create_supplier_and_po()
+        invoice = self.create_invoice()
+        finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
+        accounts.set_invoice_lines(invoice["invoice_id"], [
+            {"item_code":"BAR-01","description":"Steel bar","quantity":10,"unit_price":100}
+        ], "clerk")
+        accounts.review_invoice(invoice["invoice_id"], "approve", "manager", "checked", "APR-100")
+        first = finance_integration.schedule_installment(invoice["invoice_id"], 400, "2026-12-20", "manager")
+        second = finance_integration.schedule_installment(invoice["invoice_id"], 650, "2027-01-01", "manager")
+        with self.assertRaisesRegex(ValueError, "الرصيد"):
+            finance_integration.schedule_installment(invoice["invoice_id"], 1, "2027-01-02", "manager")
+        recorded = finance_integration.record_installment(first["payment_id"], "BANK-REF-400", "manager")
+        self.assertEqual(recorded["invoice_status"], "partially_paid")
+        self.assertEqual(accounts.get_invoice(invoice["invoice_id"])["status"], "partially_paid")
+        recorded = finance_integration.record_installment(second["payment_id"], "BANK-REF-650", "manager")
+        self.assertEqual(recorded["invoice_status"], "paid")
+        overview = finance_integration.payment_overview(invoice["invoice_id"])
+        self.assertEqual(sum(x["paid_total"] for x in overview), 1050)
+        self.assertTrue(all(x["status"] == "recorded" for x in overview))
+
+    def test_po_supplier_cannot_be_changed(self):
+        supplier, po = self.create_supplier_and_po()
+        other = finance_integration.register_supplier(
+            legal_name="Other Supplier LLC", actor="manager", currency="AED"
+        )
+        with self.assertRaisesRegex(ValueError, "تغيير المورد"):
+            finance_integration.import_purchase_order(
+                po_reference="PO-2026-100", supplier_id=other["supplier_id"],
+                currency="AED", approval_reference="APPROVAL-2", actor="manager",
+                lines=[{"item_code":"BAR-01","quantity":10,"unit_price":100}]
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
