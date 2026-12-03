@@ -50,6 +50,9 @@ def _init(db):
     meta_columns = {r["name"] for r in db.execute("PRAGMA table_info(finance_po_meta)")}
     for name in ("pr_reference","quotation_reference","po_date","delivery_date","delivery_location","payment_terms","incoterms"):
         if name not in meta_columns: db.execute(f"ALTER TABLE finance_po_meta ADD COLUMN {name} TEXT NOT NULL DEFAULT \"\"")
+    line_columns = {r["name"] for r in db.execute("PRAGMA table_info(po_lines)")}
+    for name in ("unit", "specification"):
+        if name not in line_columns: db.execute(f"ALTER TABLE po_lines ADD COLUMN {name} TEXT NOT NULL DEFAULT \"\"")
     db.commit()
 
 
@@ -110,6 +113,13 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
     currency = _clean(currency, "العملة", 3).upper()
     approval_reference = _clean(approval_reference, "مرجع اعتماد PO", 120)
     if not re.fullmatch(r"[A-Z]{3}", currency): raise ValueError("رمز العملة غير صالح.")
+    if po_date:
+        try: datetime.strptime(po_date, "%Y-%m-%d")
+        except ValueError as exc: raise ValueError("تاريخ PO يجب أن يكون YYYY-MM-DD.") from exc
+    if delivery_date:
+        try: datetime.strptime(delivery_date, "%Y-%m-%d")
+        except ValueError as exc: raise ValueError("تاريخ التسليم يجب أن يكون YYYY-MM-DD.") from exc
+    if po_date and delivery_date and delivery_date < po_date: raise ValueError("تاريخ التسليم لا يمكن أن يسبق تاريخ PO.")
     if not isinstance(lines, list) or not lines or len(lines) > 200:
         raise ValueError("يجب إدخال 1 إلى 200 بند في أمر الشراء.")
     normalized, seen = [], set()
@@ -137,8 +147,8 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         db.execute("INSERT INTO po_headers (po_reference,supplier_name,currency,approved_reference,updated_by,updated_at,supplier_id) VALUES (?,?,?,?,?,?,?)",
                    (po_reference,supplier["legal_name"],currency,approval_reference,actor,_now(),supplier_id))
         for code, desc, qty, price, unit, specification in normalized:
-            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency) VALUES (?,?,?,?,?,?,?)",
-                       ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,currency))
+            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification) VALUES (?,?,?,?,?,?,?,?,?)",
+                       ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,currency,unit,specification))
         db.execute("""INSERT INTO finance_po_meta
             (po_reference,supplier_id,status,source,approved_by,approved_at,pr_reference,quotation_reference,po_date,delivery_date,delivery_location,payment_terms,incoterms)
             VALUES (?,?,"approved",?,?,?,?,?,?,?,?,?,?)""",
@@ -152,7 +162,7 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
 def get_purchase_order(po_reference):
     with accounts._connect() as db:
         _init(db)
-        head = db.execute("""SELECT h.*,m.status po_status,m.source,m.approved_by,m.approved_at,
+        head = db.execute("""SELECT h.*,m.status po_status,m.source,m.approved_by,m.approved_at,m.pr_reference,m.quotation_reference,m.po_date,m.delivery_date,m.delivery_location,m.payment_terms,m.incoterms,
             s.supplier_code,s.legal_name supplier_legal_name,s.email supplier_email,
             s.phone supplier_phone,s.tax_number supplier_tax_number
             FROM po_headers h JOIN finance_po_meta m ON m.po_reference=h.po_reference
