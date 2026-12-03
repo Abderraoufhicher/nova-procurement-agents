@@ -112,7 +112,16 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <textarea id="financePOLines" rows="5">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100}]</textarea>
 <button class="action primary" id="importFinancePO" type="button">استيراد PO المعتمد</button>
 <div id="poImportStatus" class="status"></div>
-<div id="poRegister" class="small"></div></div>
+<div id="poRegister" class="small"></div>
+<div id="poHistoryBox" class="small"></div>
+<details><summary>تعديل أمر شراء قبل تسجيل أي استلام أو فاتورة</summary>
+<label>رقم PO</label><input id="revisePORef">
+<label>مرجع التعديل</label><input id="revisePOReference">
+<label>سبب التعديل</label><input id="revisePONote">
+<label>البنود المعدلة بصيغة JSON</label><textarea id="revisePOLines" rows="4">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100,"unit":"pcs","specification":"ASTM A36"}]</textarea>
+<button class="action" id="revisePOButton" type="button">حفظ Revision جديد</button>
+<div id="revisePOStatus" class="status"></div>
+</details></div>
 <hr>
 <h4>3. ربط الفاتورة بأمر الشراء والمورد</h4>
 <label>الفاتورة</label><select id="linkInvoiceSelect"></select>
@@ -298,9 +307,12 @@ async function refreshFinanceIntegration(){
     ]);
     const supplierSelect=$("poSupplier"); supplierSelect.replaceChildren();
     sup.suppliers.forEach(x=>{const o=document.createElement("option");o.value=x.supplier_id;o.textContent=x.legal_name+" — "+x.supplier_code; supplierSelect.appendChild(o)});
-    $("poRegister").textContent=po.purchase_orders.length
-      ? po.purchase_orders.map(x=>x.po_reference+" | "+x.supplier_name+" | "+x.currency+" | "+x.status).join("\\n")
-      : "لا توجد أوامر شراء معتمدة مستوردة بعد.";
+    const poBox=$("poRegister");poBox.replaceChildren();
+    if(!po.purchase_orders.length) poBox.textContent="لا توجد أوامر شراء معتمدة مستوردة بعد.";
+    po.purchase_orders.forEach(x=>{const row=document.createElement("div");row.style.cssText="padding:6px 0;border-bottom:1px solid var(--line)";
+      const label=document.createElement("span");label.textContent=x.po_reference+" | "+x.supplier_name+" | "+x.currency+" | "+x.status+" | PR: "+(x.pr_reference||"—")+" | Revision: "+(x.revision_no||1);
+      const history=document.createElement("button");history.className="action";history.textContent="سجل PO";history.onclick=()=>loadPOHistory(x.po_reference);
+      row.append(label,history);poBox.append(row);});
     for(const id of ["linkInvoiceSelect","paymentInvoiceSelect"]){
       const sel=$(id);sel.replaceChildren();
       inv.invoices.forEach(x=>{const o=document.createElement("option");o.value=x.invoice_id;o.textContent=x.invoice_number+" — "+x.supplier_name+" — "+x.po_reference+" ("+x.status+")";sel.appendChild(o)});
@@ -329,6 +341,16 @@ $("importFinancePO").onclick=async()=>{try{
   const d=await accountRequest("/api/accounts/purchase-orders/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
   $("poImportStatus").textContent="تم ربط أمر الشراء "+d.purchase_order.po_reference+" بالمورد "+d.purchase_order.supplier_legal_name+" — الإجمالي "+d.purchase_order.po_total+" "+d.purchase_order.currency;await refreshFinanceIntegration();
 }catch(e){$("poImportStatus").textContent=e.message}};
+async function loadPOHistory(poRef){try{const d=await accountRequest("/api/accounts/purchase-orders/"+encodeURIComponent(poRef)+"/history");const box=$("poHistoryBox");box.replaceChildren();
+  (d.events||[]).forEach(x=>{const p=document.createElement("p");p.textContent=x.created_at+" | "+x.event+" | "+x.actor+" | "+x.note+" | "+x.reference;box.append(p)});
+  (d.revisions||[]).forEach(x=>{const p=document.createElement("p");p.textContent="Revision "+x.revision_no+" | "+x.revision_reference+" | "+x.changed_by+" | "+x.changed_at+" | "+x.note;box.append(p)});
+  if(!box.childNodes.length)box.textContent="لا يوجد سجل تغييرات لهذا الأمر.";
+}catch(e){$("poHistoryBox").textContent=e.message}}
+$("revisePOButton").onclick=async()=>{try{const lines=JSON.parse($("revisePOLines").value);if(!Array.isArray(lines))throw Error("البنود يجب أن تكون قائمة JSON");
+  const ref=$("revisePORef").value;if(!ref)throw Error("أدخل رقم PO");
+  const d=await accountRequest("/api/accounts/purchase-orders/"+encodeURIComponent(ref)+"/revise",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision_reference:$("revisePOReference").value,note:$("revisePONote").value,lines})});
+  $("revisePOStatus").textContent="تم حفظ Revision "+d.purchase_order.revision_no+" للأمر "+d.purchase_order.po_reference;await refreshFinanceIntegration();await loadPOHistory(ref);
+}catch(e){$("revisePOStatus").textContent=e.message}};
 $("linkInvoicePO").onclick=async()=>{try{
   const id=$("linkInvoiceSelect").value;if(!id)throw Error("اختر فاتورة أولاً");
   const d=await accountRequest("/api/accounts/invoices/"+encodeURIComponent(id)+"/link-po",{method:"POST"});
