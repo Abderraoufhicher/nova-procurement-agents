@@ -344,6 +344,11 @@ def match_invoice(invoice_id, actor):
             if not qty_po_ok: issues.append(f"كمية الفاتورة تتجاوز PO للصنف {line['item_code']}")
             if not qty_grn_ok: issues.append(f"كمية الفاتورة تتجاوز المستلم GRN للصنف {line['item_code']}")
             if not currency_ok: issues.append(f"اختلاف العملة للصنف {line['item_code']}")
+        lines_total=sum(float(line["line_total"]) for line in lines)
+        if lines and abs(lines_total-float(invoice["subtotal"] or invoice["total_amount"])) > max(0.05, float(invoice["total_amount"])*0.005):
+            issues.append("مجموع بنود الفاتورة لا يطابق الإجمالي/الإجمالي قبل الضريبة المسجل.")
+        if invoice["subtotal"] and abs(float(invoice["subtotal"])+float(invoice["tax_amount"])-float(invoice["total_amount"])) > max(0.05,float(invoice["total_amount"])*0.005):
+            issues.append("الإجمالي قبل الضريبة + الضريبة لا يساوي الإجمالي النهائي.")
         matched=bool(lines) and not issues and len(results)==len(lines)
         status="matched" if matched else "match_exception"
         db.execute("UPDATE invoices SET status=? WHERE invoice_id=?", (status,invoice_id))
