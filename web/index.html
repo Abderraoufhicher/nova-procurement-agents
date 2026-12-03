@@ -24,13 +24,10 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <body>
 <header><div class="header-top"><div><h1>NOVA <span style="color:var(--accent)">/</span> مساحة المشتريات الذكية</h1><p>لوحة إعداد ومراجعة الطلبات — Procurement Workspace</p></div><label class="language-picker" for="languageSelect"><span data-i18n="languageLabel">اللغة</span><select id="languageSelect" aria-label="اختر لغة المنصة"><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option></select></label></div></header>
 <main>
-<aside class="panel"><h2>الوكلاء والمهام</h2><p class="hint">اختر المهمة لتحميل نموذج مطابق لبروتوكول الرسائل.</p><nav id="nav"></nav></aside>
+<aside class="panel"><h2>أقسام النظام</h2><nav id="nav"><button type="button" id="accountsNav" class="action primary">الحسابات والفواتير — Accounts</button><button type="button" id="purchaseOrdersNav" class="action">أوامر الشراء PO</button></nav><hr><h2>الوكلاء والمهام</h2><p class="hint">اختر المهمة لتحميل نموذج مطابق لبروتوكول الرسائل.</p><nav id="agentNav"></nav></aside>
 <section class="panel">
+<div class="workspace-shortcuts" aria-label="أقسام النظام"><button class="action primary" type="button" onclick="showAccounts()">فتح الحسابات والفواتير</button><button class="action" type="button" onclick="showPurchaseOrders()">فتح أوامر الشراء PO</button></div>
 <div id="procurementPanel">
-<div class="workspace-shortcuts" aria-label="أقسام النظام">
-<button class="action primary" type="button" onclick="document.getElementById('accountsNav').click()">فتح الحسابات والفواتير</button>
-<button class="action primary" type="button" onclick="document.getElementById('purchaseOrdersNav').click()">فتح أوامر الشراء PO</button>
-</div>
 <div class="notice"><strong>وضع آمن — إعداد ومراجعة فقط.</strong><br>الاتصال متاح عبر بوابة API محمية عند تشغيلها مع مدير المشتريات. أدخل رمز البوابة في الحقل أدناه؛ لا تحفظه الصفحة. أوامر الشراء تبقى مسودات وتتطلب موافقة بشرية.</div>
 <h2 id="taskTitle">بحث الموردين</h2><p class="hint" id="taskHint">أدخل البيانات ثم انسخ JSON لاستخدامه في قناة الوكيل بعد تفعيل الربط الآمن.</p>
 <label for="apiToken">رمز الاتصال السري (Codespaces Secret)</label><input id="apiToken" type="password" autocomplete="off" placeholder="ألصق NOVA_BRIDGE_API_TOKEN هنا — لا تشاركه مع أحد"><p class="small">يُرسل الرمز في ترويسة Authorization فقط، ولا يُحفظ في المتصفح.</p><label for="payload">بيانات الطلب (JSON)</label><textarea id="payload" spellcheck="false"></textarea>
@@ -246,13 +243,13 @@ const templates = [
 {id:"forecast",name:"توقع الطلب",hint:"أدخل استهلاك الأشهر السابقة، مهلة التوريد بالأيام، ومخزون الأمان.",data:{request_id:"FC-2026-001",material:"Carbon steel plate",monthly_consumption:[80,90,85,100,95,110],lead_time_days:30,safety_stock:40,current_stock:120,unit:"pcs"}}
 ];
 let selected=templates[0];
-const nav=document.getElementById("nav"),payload=document.getElementById("payload");
-function load(t){selected=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.id===t.id));document.getElementById("taskTitle").textContent=t.name;document.getElementById("taskHint").textContent=t.hint;payload.value=JSON.stringify(t.data,null,2);document.getElementById("status").textContent="";}
+const nav=document.getElementById("agentNav"),payload=document.getElementById("payload");
+function load(t){selected=t;document.querySelectorAll("#agentNav button").forEach(b=>b.classList.toggle("active",b.dataset.id===t.id));document.getElementById("taskTitle").textContent=t.name;document.getElementById("taskHint").textContent=t.hint;payload.value=JSON.stringify(t.data,null,2);document.getElementById("status").textContent="";}
 templates.forEach(t=>{const b=document.createElement("button");b.textContent=t.name;b.dataset.id=t.id;b.onclick=()=>showProcurement(t);nav.appendChild(b)});
-const accountsNav=document.createElement("button");accountsNav.textContent="الحسابات والفواتير";accountsNav.id="accountsNav";accountsNav.onclick=showAccounts;nav.appendChild(accountsNav);
-const purchaseOrdersNav=document.createElement("button");purchaseOrdersNav.textContent="أوامر الشراء PO";purchaseOrdersNav.id="purchaseOrdersNav";purchaseOrdersNav.onclick=showPurchaseOrders;nav.appendChild(purchaseOrdersNav);
+const accountsNav=document.getElementById("accountsNav");accountsNav.onclick=showAccounts;
+const purchaseOrdersNav=document.getElementById("purchaseOrdersNav");purchaseOrdersNav.onclick=showPurchaseOrders;
 function showProcurement(t){document.getElementById("procurementPanel").hidden=false;document.getElementById("accountsPanel").hidden=true;accountsNav.classList.remove("active");purchaseOrdersNav.classList.remove("active");load(t)}
-function showAccounts(){document.getElementById("procurementPanel").hidden=true;document.getElementById("accountsPanel").hidden=false;document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));accountsNav.classList.add("active")}
+function showAccounts(){document.getElementById("procurementPanel").hidden=true;document.getElementById("accountsPanel").hidden=false;document.querySelectorAll("#nav button").forEach(b=>b.classList.remove("active"));accountsNav.classList.add("active")}
 let pendingWorkspace=null;
 function showPurchaseOrders(){showAccounts();purchaseOrdersNav.classList.add("active");if(!accountsUser){pendingWorkspace="purchase-orders";$("authStatus").textContent="للوصول إلى أوامر الشراء، سجّل الدخول أولاً بحساب مدير الحسابات. ستفتح صفحة PO تلقائياً بعد تسجيل الدخول."; $("accountsAuth").hidden=false;$("accountsWorkspace").hidden=true;$("accountsLogin").scrollIntoView({behavior:"smooth",block:"center"});return;}const target=document.getElementById("poAdmin");if(accountsUser.role==="accounts_manager"){target.hidden=false;target.scrollIntoView({behavior:"smooth",block:"start"});}else{const note=document.getElementById("poRoleNotice");note.hidden=false;note.scrollIntoView({behavior:"smooth",block:"center"});}}
 function parsed(el){return JSON.parse(el.value)}
