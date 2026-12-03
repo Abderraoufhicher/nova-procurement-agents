@@ -230,6 +230,8 @@ async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) 
         if not message.company_id.strip() or not message.purchase_request_id.strip():
             raise ValueError("company_id and purchase_request_id are required for platform event tracking")
         _require_platform_company(message.company_id)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=422, detail="Invalid RFQ team payload.") from exc
     started = time.monotonic()
@@ -300,6 +302,8 @@ async def submit_task(
         message = model_type.model_validate(agent_payload)
         if not str(getattr(message, "request_id", "")).strip():
             raise ValueError("request_id is required")
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid task payload: {exc}") from exc
 
