@@ -33,8 +33,6 @@ from agents.procurement_protocol import (
     NegotiationPlanRequest,
     PurchaseOrderDraftRequest,
     QuotationAnalysisRequest,
-    RFQPreparationRequest,
-    SupplierResearchRequest,
 )
 
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
@@ -45,10 +43,10 @@ MAX_UPLOAD_REQUEST_BYTES = MAX_INVOICE_BYTES + 256_000
 RATE_LIMIT = int(os.getenv("NOVA_BRIDGE_RATE_LIMIT", "30"))
 RATE_WINDOW_SECONDS = 60
 
+# Public bridge for the six-agent procurement team only.
+# Supplier discovery and standalone RFQ drafting agents are intentionally excluded.
 TASK_MODELS = {
-    "supplier": SupplierResearchRequest,
     "quotes": QuotationAnalysisRequest,
-    "rfq": RFQPreparationRequest,
     "negotiation": NegotiationPlanRequest,
     "po": PurchaseOrderDraftRequest,
     "followup": FollowUpUpdateRequest,
