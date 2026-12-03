@@ -173,5 +173,38 @@ class AccountsInvoiceTests(unittest.TestCase):
                                   original_name="invoice.pdf", **fields)
 
 
+    def test_cumulative_invoice_quantities_cannot_exceed_po_or_received_quantity(self):
+        common = dict(content=b"%PDF-1.4\\ntest", content_type="application/pdf", original_name="invoice.pdf",
+                      supplier_name="Supplier", po_reference="PO-CUM", invoice_date="2026-12-01",
+                      due_date="2027-01-01", currency="AED", tax_amount=0, tax_rate=0)
+        first = accounts.save_invoice(invoice_number="INV-CUM-1", total_amount=60, subtotal=60, **common)
+        second = accounts.save_invoice(invoice_number="INV-CUM-2", total_amount=50, subtotal=50, **common)
+        accounts.upsert_po_header(po_reference="PO-CUM", supplier_name="Supplier", currency="AED",
+                                  approved_reference="PO-APP-CUM", actor="buyer")
+        accounts.upsert_po_line(po_reference="PO-CUM", item_code="X", description="Part", quantity=10,
+                                unit_price=10, currency="AED", actor="buyer")
+        accounts.add_grn_line(po_reference="PO-CUM", item_code="X", received_quantity=10,
+                              grn_reference="GRN-CUM", received_date="2026-12-02", actor="store")
+        one = accounts.set_invoice_lines(first["invoice_id"], [{"item_code":"X","quantity":6,"unit_price":10}], "clerk")
+        self.assertTrue(one["matched"])
+        two = accounts.set_invoice_lines(second["invoice_id"], [{"item_code":"X","quantity":5,"unit_price":10}], "clerk")
+        self.assertFalse(two["matched"])
+        self.assertTrue(any("التراكمية" in issue or "المفوترة" in issue for issue in two["issues"]))
+        self.assertEqual(two["lines"][0]["cumulative_invoiced_qty"], 11)
+
+    def test_grn_duplicate_and_over_receipt_are_rejected(self):
+        accounts.upsert_po_header(po_reference="PO-GRN", supplier_name="Supplier", currency="AED",
+                                  approved_reference="PO-APP-GRN", actor="buyer")
+        accounts.upsert_po_line(po_reference="PO-GRN", item_code="X", description="Part", quantity=5,
+                                unit_price=10, currency="AED", actor="buyer")
+        accounts.add_grn_line(po_reference="PO-GRN", item_code="X", received_quantity=3,
+                              grn_reference="GRN-1", received_date="2026-12-02", actor="store")
+        with self.assertRaisesRegex(ValueError, "مسبقاً"):
+            accounts.add_grn_line(po_reference="PO-GRN", item_code="X", received_quantity=1,
+                                  grn_reference="GRN-1", received_date="2026-12-02", actor="store")
+        with self.assertRaisesRegex(ValueError, "تتجاوز كمية أمر الشراء"):
+            accounts.add_grn_line(po_reference="PO-GRN", item_code="X", received_quantity=3,
+                                  grn_reference="GRN-2", received_date="2026-12-03", actor="store")
+
 if __name__ == "__main__":
     unittest.main()
