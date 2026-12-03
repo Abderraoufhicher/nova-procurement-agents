@@ -1,3 +1,4 @@
+import math
 import os
 from datetime import date, datetime, timezone
 
@@ -45,6 +46,7 @@ async def prepare_rfq(ctx: Context, sender: str, msg: RFQPreparationRequest):
             not msg.request_id.strip()
             or not msg.material.strip()
             or not msg.specification.strip()
+            or not math.isfinite(msg.quantity)
             or msg.quantity <= 0
             or not msg.unit.strip()
             or not msg.delivery_location.strip()
@@ -58,6 +60,10 @@ async def prepare_rfq(ctx: Context, sender: str, msg: RFQPreparationRequest):
             if msg.required_delivery_date.strip()
             else None
         )
+        if response_deadline < date.today():
+            raise ValueError("Quotation response deadline cannot be in the past.")
+        if required_date and required_date < date.today():
+            raise ValueError("Required delivery date cannot be in the past.")
 
         subject = f"Request for Quotation - {msg.material}"
         documents = [item.strip() for item in msg.requested_documents if item.strip()]
