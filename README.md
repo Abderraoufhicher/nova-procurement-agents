@@ -14,23 +14,18 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 
 | Component | Current status |
 |---|---|
-| Procurement Manager | Routes eight specialist request types; native message handlers and synchronous query handlers |
-| Supplier Research | Optional no-key DDGS public search; results carry source URL/time and are explicitly unverified |
-| Quotation Analysis | Compares normalized quotations by comparable total price and delivery time |
-| RFQ | Prepares RFQ drafts and checklists; does not email suppliers |
-| Negotiation | Prepares counteroffer drafts; does not contact suppliers |
-| Purchase Order | Draft only; Manager forces `approval_required=true` and `release_allowed=false` |
-| Follow-up | Tracks PO updates and overdue promised dates |
-| Inventory | Reorder review alerts and suggested quantities |
-| Demand Forecast | Transparent moving-average and reorder-point baseline |
-| Browser workspace | Eight procurement workflow forms plus Accounts & Finance invoice intake, JSON validation, bearer-authenticated submission and response review |
-| Accounts & Finance | Individual staff login and roles, PDF/photo upload (including iPhone HEIC/HEIF), optional Arabic/English OCR, invoice/PO/GRN three-way matching, approval workflow, installment schedule, external payment recording and financial reports |
-| API bridge | Same-origin FastAPI app, bearer auth, constant-time token comparison, request limits, rate limit and bounded manager timeout |
-| Audit log | SQLite metadata-only API trail plus invoice and purchase-request event histories |
-| Phase 4 admin workspace | Separate procurement/accounts dashboards, purchase-request approvals, employee role management, overdue and invoice alerts |
-| Excel exports | Role-scoped multi-sheet XLSX exports for purchase requests, POs, suppliers, invoices, payments, GRN/PO/invoice lines and audit histories |
-| Encrypted backups | On-demand AES-256-GCM encrypted archive of the SQLite database, invoice documents and audit database |
-| Configuration checker | Validates required unique seeds, Agentverse addresses and bridge token without printing secret values |
+| Procurement Manager | Single orchestrator; starts an RFQ team context and routes specialist work at the correct lifecycle stage |
+| Quotation Analysis | Compares normalized supplier quotations by commercial and technical fit |
+| Negotiation | Prepares counter-offer recommendations; no binding supplier commitments |
+| Purchase Orders | Internal PO draft only after human-approved supplier award; release is blocked |
+| Supplier Follow-up | Tracks acknowledgements, promised dates and delivery exceptions after PO exists |
+| Inventory & Demand Forecasting | One combined uAgent for stock thresholds, replenishment and lead-time demand forecasts |
+| RFQ team start API | Authenticated bridge endpoint that starts the six-agent lifecycle using NOVA RFQ/request IDs |
+| Legacy supplier discovery and RFQ drafting | Excluded from the active roster and removed from public bridge task routes |
+| Accounts & Finance workspace | Existing separate invoice intake, matching and approval workspace; not an AI-agent role |
+| API bridge | Bearer authentication, constant-time token comparison, request limits, rate limiting and bounded manager timeout |
+| Audit log | SQLite metadata-only API trail |
+| Configuration checker | Validates six unique agent seeds, six registered addresses and bridge token without printing secrets |
 | CI | Installs dependencies, imports the bridge, compiles Python and runs unit tests |
 
 ## Repository structure
@@ -42,14 +37,12 @@ agents/
   procurement_manager.py
   procurement_protocol.py
   procurement_rules.py
-  supplier_research.py
   quotation_analysis.py
-  rfq_agent.py
   negotiation_agent.py
   purchase_order_agent.py
   follow_up_agent.py
-  inventory_agent.py
-  demand_forecast_agent.py
+  inventory_demand_agent.py
+  run_procurement_team.py
   run_procurement_team.py
   smoke_test_client.py
 scripts/
@@ -77,10 +70,10 @@ README.md
 1. Open this repository in GitHub Codespaces.
 2. Add all private seeds, Agentverse addresses and `NOVA_BRIDGE_API_TOKEN` as Codespaces secrets.
 3. Install requirements inside the Codespace, then run `python scripts/check_env.py`.
-4. Start each specialist, register it in Agentverse using **Connect → Mailbox**, and set its address for the Manager.
-5. Start the Manager and then the bridge:
+4. Register the six approved agents in Agentverse using **Connect → Mailbox** and set their addresses for the Manager.
+5. Start the full team and authenticated bridge:
    ```bash
-   uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
+   python -m agents.run_procurement_team
    ```
 6. Open forwarded port 8080 and enter the bridge token in the page's password field.
 
@@ -98,7 +91,7 @@ The six-agent roster and lifecycle are in [docs/SIX_AGENT_WORKFLOW.md](docs/SIX_
 
 ## Safety and limitations
 
-- Supplier search is public-web lead discovery, not supplier verification. Validate legal identity, product specifications, MTC/certificates, stock, contact details and delivery independently.
+- Supplier discovery is manual through NOVA's category-based supplier directory. The agent repository does not perform supplier research.
 - The bridge is intended to be served from the same private Codespaces origin as the UI. Keep the forwarded port private and use HTTPS.
 - The SQLite audit trail stores metadata only and is local to the Codespace; it is not a production backup.
 - Purchase orders remain drafts. There is no automated PO release, payment or supplier commitment.
