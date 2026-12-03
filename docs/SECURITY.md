@@ -42,7 +42,7 @@ The Accounts module now has individual staff accounts and role checks, but the s
 ## Accounts invoice handling
 
 - Invoice upload and download endpoints use the same bearer token as the procurement bridge. This is shared-token access, not individual accounts-user authentication or role-based access.
-- Uploaded files are restricted to PDF/JPG/PNG/WEBP and 10 MB; image files are converted to PDF. The upload endpoint validates PDF signatures and rejects duplicate supplier/invoice-number pairs.
+- Uploaded files are restricted to PDF/JPG/PNG/WEBP/HEIC/HEIF and 10 MB; image files are converted to PDF. The upload endpoint validates PDF signatures and rejects duplicate supplier/invoice-number pairs.
 - Invoice PDFs and metadata are stored locally in the Codespace (`data/accounts/`). Do not treat this as durable accounting storage; back up files and database and restrict Codespaces access.
 - The application does not OCR invoice content, scan files for malware, validate tax rules, or execute payments. Staff must review invoice data and PO/receipt evidence before approval.
 
