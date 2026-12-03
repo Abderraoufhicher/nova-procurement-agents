@@ -195,3 +195,23 @@ class DemandForecastResponse(Model):
     suggested_replenishment: float
     unit: str
     explanation: str
+
+
+class RFQTeamStartRequest(Model):
+    """Start the coordinated NOVA procurement team for one approved RFQ."""
+    rfq_id: str
+    request_number: str
+    items: list[str]
+    supplier_names: list[str]
+
+
+class RFQTeamAgentStatus(Model):
+    agent_key: str
+    status: str
+    detail: str
+
+
+class RFQTeamStartResponse(Model):
+    rfq_id: str
+    status: str
+    agents: list[RFQTeamAgentStatus]
