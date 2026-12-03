@@ -37,6 +37,12 @@ def _init(db):
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_pr_status ON purchase_requests(status,needed_by);
+    CREATE TABLE IF NOT EXISTS purchase_request_events (
+      event_id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL,
+      occurred_at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '', reference TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_pr_events ON purchase_request_events(request_id,event_id);
     CREATE TABLE IF NOT EXISTS workspace_audit (
       event_id INTEGER PRIMARY KEY AUTOINCREMENT, occurred_at TEXT NOT NULL,
       actor TEXT NOT NULL, role TEXT NOT NULL, method TEXT NOT NULL,
@@ -115,6 +121,9 @@ def create_purchase_request(data, actor):
              supplier_hint,created_by,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,'submitted',?,?,?,?)""",
             (rid,title,description,department,qty,unit,needed_by,supplier_hint[:180],actor,now(),now()))
+        db.execute("""INSERT INTO purchase_request_events
+            (request_id,occurred_at,actor,action,note,reference)
+            VALUES (?,?,?,?,?,?)""",(rid,now(),actor,"submitted",description[:500],""))
     return get_purchase_request(rid)
 
 
@@ -154,8 +163,13 @@ def review_purchase_request(request_id, action, actor, note="", po_reference="")
             raise ValueError("لا يمكن تعديل طلب مرفوض أو محوّل.")
         if action == "approve" and row["status"] not in {"submitted", "under_review"}:
             raise ValueError("حالة الطلب لا تسمح بالاعتماد.")
+        if action == "convert" and row["status"] != "approved":
+            raise ValueError("يجب اعتماد طلب الشراء قبل تحويله إلى PO.")
         db.execute("""UPDATE purchase_requests SET status=?,po_reference=?,updated_at=?
             WHERE request_id=?""", (mapping[action], str(po_reference).strip(), now(), request_id))
+        db.execute("""INSERT INTO purchase_request_events
+            (request_id,occurred_at,actor,action,note,reference)
+            VALUES (?,?,?,?,?,?)""",(request_id,now(),actor,action,str(note)[:500],str(po_reference)[:120]))
     record_event(actor, "purchase_manager", "POST", "/api/admin/purchase-requests/review", 200, request_id)
     return get_purchase_request(request_id)
 
@@ -203,6 +217,16 @@ def dashboard(role):
     return result
 
 
+def purchase_request_history(request_id):
+    with accounts._connect() as db:
+        _init(db)
+        if not db.execute("SELECT 1 FROM purchase_requests WHERE request_id=?", (request_id,)).fetchone():
+            raise KeyError(request_id)
+        rows=db.execute("""SELECT event_id,request_id,occurred_at,actor,action,note,reference
+            FROM purchase_request_events WHERE request_id=? ORDER BY event_id""",(request_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
 def audit_events(limit=500):
     limit=max(1,min(int(limit),2000))
     with accounts._connect() as db:
@@ -223,6 +247,7 @@ def build_excel(role="accounts_manager"):
     wb.remove(wb.active)
     datasets = [
       ("Purchase Requests", "SELECT * FROM purchase_requests ORDER BY created_at DESC"),
+      ("PR History", "SELECT * FROM purchase_request_events ORDER BY event_id DESC"),
       ("Invoices", "SELECT invoice_id,supplier_name,invoice_number,po_reference,invoice_date,due_date,currency,subtotal,tax_amount,tax_rate,total_amount,status,uploaded_at,uploaded_by,approved_by,approval_reference FROM invoices ORDER BY uploaded_at DESC"),
       ("Purchase Orders", "SELECT h.*,m.status AS finance_status,m.approved_by,m.approved_at FROM po_headers h LEFT JOIN finance_po_meta m ON m.po_reference=h.po_reference ORDER BY h.updated_at DESC"),
       ("Suppliers", "SELECT supplier_id,supplier_code,legal_name,contact_name,email,phone,tax_number,payment_terms,currency,active,created_at FROM suppliers ORDER BY legal_name"),
@@ -234,9 +259,9 @@ def build_excel(role="accounts_manager"):
       ("Invoice History", "SELECT * FROM invoice_events ORDER BY created_at DESC")
     ]
     if role in ("purchase_officer", "purchase_manager"):
-        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "Purchase Orders", "Suppliers", "PO Lines")]
+        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "PR History", "Purchase Orders", "Suppliers", "PO Lines")]
     elif role == "procurement_viewer":
-        datasets = [x for x in datasets if x[0] in ("Purchase Requests",)]
+        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "PR History")]
     with accounts._connect() as db:
         _init(db)
         finance_integration._init(db)
