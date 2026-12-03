@@ -323,27 +323,15 @@ async def download_invoice(invoice_id: str, user: dict = Depends(current_account
 
 
 @app.post("/api/accounts/po-header")
-async def save_po_header(request: Request, user: dict = Depends(current_accounts_user)):
+async def save_po_header_deprecated(user: dict = Depends(current_accounts_user)):
     require_accounts_role(user, "accounts_manager")
-    data = await request.json()
-    try:
-        return accounts.upsert_po_header(po_reference=data["po_reference"],
-            supplier_name=data["supplier_name"], currency=data["currency"],
-            approved_reference=data["approved_reference"], actor=user["username"])
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    raise HTTPException(status_code=410, detail="تم إيقاف التسجيل المنفصل لرأس PO. استخدم استيراد PO المعتمد المرتبط بطلب PR.")
 
 
 @app.post("/api/accounts/po-lines")
-async def save_po_line(request: Request, user: dict = Depends(current_accounts_user)):
+async def save_po_line_deprecated(user: dict = Depends(current_accounts_user)):
     require_accounts_role(user, "accounts_manager")
-    data = await request.json()
-    try:
-        return accounts.upsert_po_line(po_reference=data["po_reference"], item_code=data["item_code"],
-            description=data.get("description",""), quantity=float(data["quantity"]),
-            unit_price=float(data["unit_price"]), currency=data["currency"], actor=user["username"])
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    raise HTTPException(status_code=410, detail="تم إيقاف التسجيل المنفصل لبنود PO. استخدم استيراد PO المعتمد المرتبط بطلب PR.")
 
 
 @app.post("/api/accounts/grn-lines")
