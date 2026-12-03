@@ -56,3 +56,24 @@ class QuotationAnalysisResponse(Model):
     status: str
     summary: str
     ranked_quotations: list[RankedQuotation]
+
+
+class RFQPreparationRequest(Model):
+    request_id: str
+    material: str
+    specification: str
+    quantity: float
+    unit: str
+    delivery_location: str
+    required_delivery_date: str
+    response_deadline: str
+    payment_terms: str
+    requested_documents: list[str]
+
+
+class RFQPreparationResponse(Model):
+    request_id: str
+    status: str
+    subject: str
+    draft_body: str
+    checklist: list[str]
