@@ -1,7 +1,9 @@
-from uagents import Model, Protocol
+from uagents import Model
 
 
 class SupplierCandidate(Model):
+    """A supplier record. Populate only with verified source information."""
+
     company_name: str
     country: str
     website: str
@@ -10,6 +12,8 @@ class SupplierCandidate(Model):
 
 
 class SupplierResearchRequest(Model):
+    """A request routed from the manager to the supplier research agent."""
+
     request_id: str
     material: str
     specification: str
@@ -18,13 +22,18 @@ class SupplierResearchRequest(Model):
 
 
 class SupplierResearchResponse(Model):
+    """Research result or an explicit status explaining why it is unavailable."""
+
     request_id: str
     status: str
     summary: str
     suppliers: list[SupplierCandidate]
 
 
-supplier_research_protocol = Protocol(
-    name="NOVA_Supplier_Research",
-    version="1.0.0",
-)
+class QuotationLine(Model):
+    supplier_name: str
+    unit_price: float
+    currency: str
+    delivery_days: int
+    payment_terms: str
+    quotation_reference: str
