@@ -21,6 +21,9 @@ from agents.procurement_protocol import (
     RFQPreparationResponse,
     SupplierResearchRequest,
     SupplierResearchResponse,
+    RFQTeamStartRequest,
+    RFQTeamStartResponse,
+    RFQAgentTaskState,
 )
 
 MANAGER_SEED = os.getenv("NOVA_PROCUREMENT_MANAGER_SEED")
@@ -803,6 +806,36 @@ async def query_demand_forecast(ctx: Context, sender: str, msg: DemandForecastRe
     )
     await ctx.send(sender, response)
 
+
+
+
+@procurement_manager.on_query(model=RFQTeamStartRequest, replies={RFQTeamStartResponse})
+async def start_coordinated_rfq_team(ctx: Context, sender: str, msg: RFQTeamStartRequest):
+    """Open a coordinated RFQ workflow; specialists activate at their valid lifecycle stage."""
+    if not msg.rfq_id.strip() or not msg.request_number.strip() or not msg.items:
+        await ctx.send(sender, RFQTeamStartResponse(
+            rfq_id=msg.rfq_id or "invalid", status="invalid_request", agents=[]
+        ))
+        return
+    key = "rfq_team:{}".format(msg.rfq_id)
+    if ctx.storage.has(key):
+        status = "already_started"
+    else:
+        ctx.storage.set(key, {
+            "request_number": msg.request_number,
+            "items": msg.items,
+            "suppliers": msg.supplier_names,
+        })
+        status = "started"
+    states = [
+        RFQAgentTaskState(agent_key="procurement_manager", status="active", detail="Coordinating this RFQ and assigning work at each lifecycle stage."),
+        RFQAgentTaskState(agent_key="quotation_analysis", status="waiting_for_quotes", detail="Starts when supplier quotations are recorded."),
+        RFQAgentTaskState(agent_key="negotiation", status="waiting_for_analysis", detail="Prepares recommendations after quotation analysis; no supplier commitment."),
+        RFQAgentTaskState(agent_key="purchase_orders", status="waiting_for_human_award", detail="Can prepare a draft only after a human approves the supplier award."),
+        RFQAgentTaskState(agent_key="supplier_follow_up", status="waiting_for_po", detail="Starts after an approved purchase order exists."),
+        RFQAgentTaskState(agent_key="inventory_demand_forecasting", status="waiting_for_stock_data", detail="Needs stock and consumption history before forecasting."),
+    ]
+    await ctx.send(sender, RFQTeamStartResponse(rfq_id=msg.rfq_id, status=status, agents=states))
 
 
 if __name__ == "__main__":
