@@ -33,7 +33,6 @@ NEGOTIATION_AGENT_ADDRESS = os.getenv("NOVA_NEGOTIATION_AGENT_ADDRESS", "").stri
 PURCHASE_ORDER_AGENT_ADDRESS = os.getenv("NOVA_PURCHASE_ORDER_AGENT_ADDRESS", "").strip()
 FOLLOW_UP_AGENT_ADDRESS = os.getenv("NOVA_FOLLOW_UP_AGENT_ADDRESS", "").strip()
 INVENTORY_AGENT_ADDRESS = os.getenv("NOVA_INVENTORY_AGENT_ADDRESS", "").strip()
-DEMAND_FORECAST_AGENT_ADDRESS = os.getenv("NOVA_DEMAND_FORECAST_AGENT_ADDRESS", "").strip()
 
 procurement_manager = Agent(
     name="nova_procurement_manager",
@@ -53,8 +52,7 @@ async def startup(ctx: Context):
     ctx.logger.info(f"Negotiation route configured: {bool(NEGOTIATION_AGENT_ADDRESS)}")
     ctx.logger.info(f"Purchase Order route configured: {bool(PURCHASE_ORDER_AGENT_ADDRESS)}")
     ctx.logger.info(f"Follow-up route configured: {bool(FOLLOW_UP_AGENT_ADDRESS)}")
-    ctx.logger.info(f"Inventory route configured: {bool(INVENTORY_AGENT_ADDRESS)}")
-    ctx.logger.info(f"Demand Forecast route configured: {bool(DEMAND_FORECAST_AGENT_ADDRESS)}")
+    ctx.logger.info(f"Inventory & Demand Forecasting route configured: {bool(INVENTORY_AGENT_ADDRESS)}")
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -599,8 +597,8 @@ async def start_coordinated_rfq_team(ctx: Context, sender: str, msg: RFQTeamStar
         ),
         RFQTeamAgentStatus(
             agent_key="inventory_demand_forecasting",
-            status="waiting_for_inventory_data" if (INVENTORY_AGENT_ADDRESS and DEMAND_FORECAST_AGENT_ADDRESS) else "not_configured",
-            detail="Will assess stock and forecast demand when inventory and consumption data are available." if (INVENTORY_AGENT_ADDRESS and DEMAND_FORECAST_AGENT_ADDRESS) else "Inventory and Demand Forecasting Agent addresses are not fully configured.",
+            status="waiting_for_inventory_data" if INVENTORY_AGENT_ADDRESS else "not_configured",
+            detail="Will assess stock and forecast demand when inventory and consumption data are available." if INVENTORY_AGENT_ADDRESS else "Inventory and Demand Forecasting Agent addresses are not fully configured.",
         ),
     ]
     await ctx.send(sender, RFQTeamStartResponse(
@@ -682,7 +680,7 @@ async def query_inventory(ctx: Context, sender: str, msg: InventoryUpdateRequest
 @procurement_manager.on_query(model=DemandForecastRequest, replies={DemandForecastResponse})
 async def query_demand_forecast(ctx: Context, sender: str, msg: DemandForecastRequest):
     response = await _query_specialist(
-        ctx, DEMAND_FORECAST_AGENT_ADDRESS, msg, DemandForecastResponse,
+        ctx, INVENTORY_AGENT_ADDRESS, msg, DemandForecastResponse,
         lambda status: DemandForecastResponse(
             request_id=msg.request_id, material=msg.material, status=status,
             average_monthly_consumption=0.0, estimated_lead_time_demand=0.0,
