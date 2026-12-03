@@ -35,6 +35,7 @@ from agents.procurement_protocol import (
     QuotationAnalysisRequest,
     RFQPreparationRequest,
     SupplierResearchRequest,
+    RFQTeamStartRequest,
 )
 
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
@@ -175,6 +176,66 @@ async def submit_task(
     audit("unsupported_manager_response", 502)
     raise HTTPException(status_code=502, detail="Manager returned an unsupported response.")
 
+
+
+@app.post("/api/rfq-team/start")
+async def start_rfq_team(
+    request: Request,
+    _token: str = Depends(authenticate),
+) -> dict[str, Any]:
+    """Start the manager-led RFQ team and return each specialist's true stage."""
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large.")
+    try:
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
+        message = RFQTeamStartRequest.model_validate(payload)
+        if not message.rfq_id.strip() or not message.request_number.strip() or not message.items:
+            raise ValueError("rfq_id, request_number and at least one item are required")
+        if len(message.items) > 200 or len(message.supplier_names) > 500:
+            raise ValueError("RFQ team payload exceeds the supported item or supplier count")
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid RFQ team payload: {exc}") from exc
+
+    started = time.monotonic()
+    try:
+        envelope = await send_sync_message(
+            destination=MANAGER_ADDRESS,
+            message=message,
+            sender=generate_user_address(),
+            timeout=QUERY_TIMEOUT,
+        )
+    except Exception as exc:
+        record_api_event(
+            task="rfq_team", request_id=message.rfq_id,
+            client_ip=request.client.host if request.client else "unknown",
+            outcome="manager_unreachable",
+            http_status=502,
+            elapsed_ms=int((time.monotonic() - started) * 1000),
+        )
+        raise HTTPException(status_code=502, detail="Could not reach NOVA Procurement Manager.") from exc
+
+    if isinstance(envelope, Envelope):
+        try:
+            result = json.loads(envelope.decode_payload())
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail="Procurement Manager returned an unreadable team status.") from exc
+        if result.get("rfq_id") != message.rfq_id or not isinstance(result.get("agents"), list):
+            raise HTTPException(status_code=502, detail="Procurement Manager returned an invalid team status.")
+        record_api_event(
+            task="rfq_team", request_id=message.rfq_id,
+            client_ip=request.client.host if request.client else "unknown",
+            outcome="accepted", http_status=200,
+            elapsed_ms=int((time.monotonic() - started) * 1000),
+        )
+        return result
+    if envelope is None:
+        raise HTTPException(status_code=504, detail="Procurement Manager response timed out.")
+    if isinstance(envelope, MsgStatus):
+        raise HTTPException(status_code=502, detail="Procurement Manager could not accept the RFQ team request.")
+    raise HTTPException(status_code=502, detail="Procurement Manager returned an unsupported response.")
 
 
 
