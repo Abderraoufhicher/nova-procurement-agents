@@ -40,6 +40,27 @@ class AgentConfigurationTests(unittest.TestCase):
             with self.subTest(variable=variable):
                 self.assertIn(f"{variable}=", example)
 
+    def test_manager_has_handlers_for_all_specialist_requests(self):
+        manager = (ROOT / "agents" / "procurement_manager.py").read_text()
+        request_models = [
+            "SupplierResearchRequest",
+            "QuotationAnalysisRequest",
+            "RFQPreparationRequest",
+            "NegotiationPlanRequest",
+            "PurchaseOrderDraftRequest",
+            "FollowUpUpdateRequest",
+            "InventoryUpdateRequest",
+            "DemandForecastRequest",
+        ]
+        for model in request_models:
+            with self.subTest(model=model):
+                self.assertIn(f"@procurement_manager.on_message(model={model})", manager)
+
+    def test_purchase_order_agent_never_releases_a_draft(self):
+        source = (ROOT / "agents" / "purchase_order_agent.py").read_text()
+        self.assertIn("approval_required=True", source)
+        self.assertIn("release_allowed=False", source)
+
     def test_all_agents_use_agentverse_mailbox(self):
         agent_files = [
             "procurement_manager.py",
