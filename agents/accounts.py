@@ -26,7 +26,7 @@ MAX_INVOICE_BYTES = 10 * 1024 * 1024
 DATA_DIR = Path(os.getenv("NOVA_ACCOUNTS_DATA_DIR", "data/accounts"))
 DB_PATH = Path(os.getenv("NOVA_ACCOUNTS_DB_PATH", str(DATA_DIR / "accounts.sqlite3")))
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}
-VALID_ROLES = {"accounts_clerk", "accounts_manager", "procurement_viewer"}
+VALID_ROLES = {"purchase_officer", "purchase_manager", "accounts_clerk", "accounts_manager", "procurement_viewer"}
 SESSION_SECRET = os.getenv("NOVA_ACCOUNTS_SESSION_SECRET", "")
 SESSION_TTL = 8 * 60 * 60
 
