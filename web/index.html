@@ -61,6 +61,57 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <div id="accountsWorkspace" hidden>
 <div class="notice"><strong id="accountsIdentity"></strong> — لا ينفّذ النظام أي تحويل مالي. تسجيل الدفع يعني توثيق عملية تمت خارج النظام وإدخال مرجعها.</div>
 <div class="actions"><button class="action" id="accountsLogout" type="button">تسجيل الخروج</button><button class="action" id="accountsRefresh" type="button">تحديث البيانات</button></div>
+
+<section id="financeIntegration">
+<h3>ربط الموردين وأوامر الشراء والفواتير والمدفوعات</h3>
+<p class="hint">سجل موحد للموردين وأوامر الشراء المعتمدة. لا يتحول أي مسودة PO صادرة عن الوكيل إلى أمر شراء نافذ إلا بعد إدخال مرجع اعتماد بشري.</p>
+<div id="supplierAdmin" hidden>
+<h4>1. سجل الموردين</h4>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>الاسم القانوني للمورد</label><input id="supName"></div>
+<div><label>رمز المورد (اختياري)</label><input id="supCode"></div>
+<div><label>جهة الاتصال</label><input id="supContact"></div>
+<div><label>البريد الإلكتروني</label><input id="supEmail" type="email"></div>
+<div><label>الهاتف</label><input id="supPhone"></div>
+<div><label>الرقم الضريبي</label><input id="supTax"></div>
+<div><label>العملة الأساسية</label><select id="supCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>OMR</option><option>DZD</option></select></div>
+<div><label>شروط الدفع</label><input id="supTerms" placeholder="30 days / 50% advance"></div>
+</div>
+<label>العنوان</label><input id="supAddress">
+<button class="action" id="saveSupplier" type="button">حفظ المورد</button>
+<div id="supplierStatus" class="status"></div>
+</div>
+<div id="poAdmin" hidden><h4>2. استيراد أمر شراء معتمد وربطه بالمورد</h4>
+<label>المورد المسجل</label><select id="poSupplier"></select>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>رقم أمر الشراء PO</label><input id="financePORef"></div>
+<div><label>العملة</label><select id="financePOCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>OMR</option><option>DZD</option></select></div>
+<div><label>مرجع اعتماد بشري</label><input id="financePOApproval"></div>
+</div>
+<label>بنود PO بصيغة JSON (رمز الصنف، الوصف، الكمية، سعر الوحدة)</label>
+<textarea id="financePOLines" rows="5">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100}]</textarea>
+<button class="action primary" id="importFinancePO" type="button">استيراد PO المعتمد</button>
+<div id="poImportStatus" class="status"></div>
+<div id="poRegister" class="small"></div></div>
+<hr>
+<h4>3. ربط الفاتورة بأمر الشراء والمورد</h4>
+<label>الفاتورة</label><select id="linkInvoiceSelect"></select>
+<button class="action" id="linkInvoicePO" type="button">مطابقة المورد وPO وربط السجلات</button>
+<div id="linkStatus" class="status"></div>
+<hr>
+<div id="paymentAdmin" hidden><h4>4. جدول الدفعات والأرصدة</h4>
+<label>الفاتورة</label><select id="paymentInvoiceSelect"></select>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>مبلغ الدفعة الجزئية</label><input id="installmentAmount" type="number" min="0.01" step="0.01"></div>
+<div><label>تاريخ الاستحقاق</label><input id="installmentDate" type="date"></div>
+</div>
+<button class="action" id="scheduleInstallment" type="button">جدولة دفعة جزئية</button>
+<div id="paymentOverview" class="small"></div>
+<label>الدفعة المراد تسجيلها بعد التحويل الخارجي</label><select id="paymentToRecord"></select>
+<label>مرجع التحويل البنكي أو سند الدفع</label><input id="installmentReference">
+<button class="action" id="recordInstallment" type="button">تسجيل الدفعة المنفذة خارج النظام</button>
+<div id="paymentStatus" class="status"></div></div>
+</section>
 <section id="invoiceIntake">
 <h3>1. استلام فاتورة المورد</h3>
 <p class="hint">PDF أو تصوير بالكاميرا. يمكن استخراج نص عربي/إنجليزي عبر OCR إذا كانت أداة Tesseract مثبتة في Codespace؛ يجب مراجعة النتائج يدوياً.</p>
@@ -189,7 +240,7 @@ let accountsUser=null, invoiceDraftLines=[];
 const $=id=>document.getElementById(id);
 async function accountRequest(path,options={}){const res=await fetch(path,{credentials:"same-origin",...options});let data={};try{data=await res.json()}catch{}if(!res.ok)throw Error(data.detail||("HTTP "+res.status));return data}
 async function initAccounts(){try{const s=await accountRequest("/api/accounts/bootstrap-status");$("accountsBootstrap").hidden=!s.bootstrap_required;$("accountsLogin").hidden=s.bootstrap_required;if(!s.session_configured)$("authStatus").textContent="يجب ضبط NOVA_ACCOUNTS_SESSION_SECRET في Codespaces Secrets." ;const m=await accountRequest("/api/accounts/me");accountsUser=m.user;showAccountsWorkspace();}catch(e){$("accountsAuth").hidden=false;$("accountsWorkspace").hidden=true;}}
-function showAccountsWorkspace(){$("accountsAuth").hidden=true;$("accountsWorkspace").hidden=false;$("accountsIdentity").textContent=accountsUser.username+" — "+accountsUser.role;$("managerEvidence").hidden=accountsUser.role!=="accounts_manager";$("managerReview").hidden=accountsUser.role!=="accounts_manager";$("userAdmin").hidden=accountsUser.role!=="accounts_manager";$("invoiceIntake").hidden=accountsUser.role==="procurement_viewer";$("procurementEvidence").hidden=accountsUser.role==="procurement_viewer";refreshInvoices();loadReports();}
+function showAccountsWorkspace(){$("accountsAuth").hidden=true;$("accountsWorkspace").hidden=false;$("accountsIdentity").textContent=accountsUser.username+" — "+accountsUser.role;const manager=accountsUser.role==="accounts_manager";const viewer=accountsUser.role==="procurement_viewer";$("managerEvidence").hidden=!manager;$("managerReview").hidden=!manager;$("userAdmin").hidden=!manager;$("supplierAdmin").hidden=!manager;$("poAdmin").hidden=!manager;$("paymentAdmin").hidden=!manager;$("financeIntegration").hidden=viewer;$("invoiceIntake").hidden=viewer;$("procurementEvidence").hidden=viewer;refreshInvoices();loadReports();if(!viewer)refreshFinanceIntegration();}
 $("accountsBootstrap").addEventListener("submit",async e=>{e.preventDefault();try{const data=await accountRequest("/api/accounts/bootstrap",{method:"POST",headers:{"Content-Type":"application/json","X-Accounts-Bootstrap-Key":$("bootstrapKey").value},body:JSON.stringify({username:$("bootstrapUser").value,password:$("bootstrapPass").value})});$("authStatus").textContent=data.message;await initAccounts()}catch(e){$("authStatus").textContent=e.message}});
 $("accountsLogin").addEventListener("submit",async e=>{e.preventDefault();try{const data=await accountRequest("/api/accounts/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("loginUser").value,password:$("loginPass").value})});accountsUser=data.user;showAccountsWorkspace()}catch(e){$("authStatus").textContent=e.message}});
 $("accountsLogout").onclick=async()=>{try{await accountRequest("/api/accounts/logout",{method:"POST"});accountsUser=null;$("accountsAuth").hidden=false;$("accountsWorkspace").hidden=true;initAccounts()}catch(e){$("authStatus").textContent=e.message}};
@@ -213,5 +264,65 @@ $("recordPayment").onclick=async()=>{try{const id=$("reviewInvoice").value;const
 async function loadReports(){try{const d=await accountRequest("/api/accounts/reports");$("accountsReports").textContent=JSON.stringify(d,null,2)}catch(e){$("accountsReports").textContent=e.message}}
 $("loadReports").onclick=loadReports;
 $("createAccountsUser").onclick=async()=>{try{const d=await accountRequest("/api/accounts/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("newUsername").value,password:$("newPassword").value,role:$("newRole").value})});$("userStatus").textContent="تم إنشاء المستخدم: "+d.user.username}catch(e){$("userStatus").textContent=e.message}};
+
+
+// Finance integration UI.
+async function refreshFinanceIntegration(){
+  try{
+    const [sup,po,inv,pay]=await Promise.all([
+      accountRequest("/api/accounts/suppliers"),
+      accountRequest("/api/accounts/purchase-orders"),
+      accountRequest("/api/accounts/invoices"),
+      accountRequest("/api/accounts/payments")
+    ]);
+    const supplierSelect=$("poSupplier"); supplierSelect.replaceChildren();
+    sup.suppliers.forEach(x=>{const o=document.createElement("option");o.value=x.supplier_id;o.textContent=x.legal_name+" — "+x.supplier_code; supplierSelect.appendChild(o)});
+    $("poRegister").textContent=po.purchase_orders.length
+      ? po.purchase_orders.map(x=>x.po_reference+" | "+x.supplier_name+" | "+x.currency+" | "+x.status).join("\\n")
+      : "لا توجد أوامر شراء معتمدة مستوردة بعد.";
+    for(const id of ["linkInvoiceSelect","paymentInvoiceSelect"]){
+      const sel=$(id);sel.replaceChildren();
+      inv.invoices.forEach(x=>{const o=document.createElement("option");o.value=x.invoice_id;o.textContent=x.invoice_number+" — "+x.supplier_name+" — "+x.po_reference+" ("+x.status+")";sel.appendChild(o)});
+    }
+    renderFinancePayments(pay.payments);
+  }catch(e){$("poImportStatus").textContent=e.message}
+}
+function renderFinancePayments(payments){
+  const box=$("paymentOverview"),sel=$("paymentToRecord");box.replaceChildren();sel.replaceChildren();
+  if(!payments.length){box.textContent="لا توجد دفعات مسجلة.";return}
+  payments.forEach(p=>{
+    const row=document.createElement("p");
+    row.textContent=p.invoice_number+" | "+p.supplier_name+" | "+p.payment_id+" | "+p.amount+" "+p.currency+" | "+p.due_date+" | "+p.status+" | مدفوع: "+p.paid_total+" | مجدول: "+p.scheduled_total+" | متبقٍ: "+p.balance_remaining;
+    box.appendChild(row);
+    if(p.status==="scheduled"){const o=document.createElement("option");o.value=p.payment_id;o.textContent=p.payment_id+" — "+p.invoice_number+" — "+p.amount+" "+p.currency;sel.appendChild(o)}
+  });
+}
+$("saveSupplier").onclick=async()=>{try{
+  const data={legal_name:$("supName").value,supplier_code:$("supCode").value,contact_name:$("supContact").value,email:$("supEmail").value,phone:$("supPhone").value,address:$("supAddress").value,tax_number:$("supTax").value,payment_terms:$("supTerms").value,currency:$("supCurrency").value};
+  const d=await accountRequest("/api/accounts/suppliers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+  $("supplierStatus").textContent="تم حفظ المورد: "+d.supplier.legal_name+" — "+d.supplier.supplier_code;await refreshFinanceIntegration();
+}catch(e){$("supplierStatus").textContent=e.message}};
+$("importFinancePO").onclick=async()=>{try{
+  const lines=JSON.parse($("financePOLines").value);if(!Array.isArray(lines))throw Error("بنود PO يجب أن تكون قائمة JSON");
+  const data={po_reference:$("financePORef").value,supplier_id:$("poSupplier").value,currency:$("financePOCurrency").value,approval_reference:$("financePOApproval").value,lines,source:"approved_human_import"};
+  const d=await accountRequest("/api/accounts/purchase-orders/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+  $("poImportStatus").textContent="تم ربط أمر الشراء "+d.purchase_order.po_reference+" بالمورد "+d.purchase_order.supplier_legal_name+" — الإجمالي "+d.purchase_order.po_total+" "+d.purchase_order.currency;await refreshFinanceIntegration();
+}catch(e){$("poImportStatus").textContent=e.message}};
+$("linkInvoicePO").onclick=async()=>{try{
+  const id=$("linkInvoiceSelect").value;if(!id)throw Error("اختر فاتورة أولاً");
+  const d=await accountRequest("/api/accounts/invoices/"+encodeURIComponent(id)+"/link-po",{method:"POST"});
+  $("linkStatus").textContent="تم الربط: "+d.supplier_name+" / "+d.po_reference;await refreshFinanceIntegration();await refreshInvoices();
+}catch(e){$("linkStatus").textContent=e.message}};
+$("scheduleInstallment").onclick=async()=>{try{
+  const id=$("paymentInvoiceSelect").value;if(!id)throw Error("اختر فاتورة");
+  const d=await accountRequest("/api/accounts/invoices/"+encodeURIComponent(id)+"/installments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({amount:Number($("installmentAmount").value),due_date:$("installmentDate").value})});
+  $("paymentStatus").textContent="تمت جدولة "+d.amount+" "+d.currency+" — "+d.payment_id+" (لم ينفذ تحويل)";await refreshFinanceIntegration();await loadReports();
+}catch(e){$("paymentStatus").textContent=e.message}};
+$("recordInstallment").onclick=async()=>{try{
+  const id=$("paymentToRecord").value;if(!id)throw Error("لا توجد دفعة مجدولة للاختيار");
+  const d=await accountRequest("/api/accounts/payments/"+encodeURIComponent(id)+"/record",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({payment_reference:$("installmentReference").value})});
+  $("paymentStatus").textContent="تم تسجيل الدفعة: "+d.amount+" "+d.currency+" — حالة الفاتورة: "+d.invoice_status+" (تسجيل فقط)";await refreshFinanceIntegration();await refreshInvoices();await loadReports();
+}catch(e){$("paymentStatus").textContent=e.message}};
+
 initAccounts();
 </script></body></html>

@@ -322,7 +322,9 @@ def upsert_po_header(*, po_reference, supplier_name, currency, approved_referenc
     if not po_reference.strip() or not supplier_name.strip() or not currency.strip() or not approved_reference.strip():
         raise ValueError("رقم PO والمورد والعملة ومرجع اعتماد أمر الشراء مطلوبة.")
     with _connect() as db:
-        db.execute("""INSERT INTO po_headers VALUES (?,?,?,?,?,?)
+        db.execute("""INSERT INTO po_headers
+          (po_reference,supplier_name,currency,approved_reference,updated_by,updated_at)
+          VALUES (?,?,?,?,?,?)
           ON CONFLICT(po_reference) DO UPDATE SET supplier_name=excluded.supplier_name,
           currency=excluded.currency,approved_reference=excluded.approved_reference,
           updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
@@ -504,16 +506,28 @@ def invoice_history(invoice_id):
 
 def accounts_reports():
     with _connect() as db:
-        outstanding=db.execute("""SELECT currency, SUM(total_amount) amount, COUNT(*) invoices
-          FROM invoices WHERE status NOT IN ('paid','rejected') GROUP BY currency""").fetchall()
+        outstanding=db.execute("""SELECT i.currency,
+          SUM(MAX(0, i.total_amount-COALESCE(p.paid,0))) amount, COUNT(*) invoices
+          FROM invoices i LEFT JOIN (
+            SELECT invoice_id,SUM(amount) paid FROM payment_schedule
+            WHERE status='recorded' GROUP BY invoice_id
+          ) p ON p.invoice_id=i.invoice_id
+          WHERE i.status NOT IN ('paid','rejected') GROUP BY i.currency""").fetchall()
         due=db.execute("""SELECT p.*,i.supplier_name,i.invoice_number FROM payment_schedule p
           JOIN invoices i ON i.invoice_id=p.invoice_id WHERE p.status='scheduled'
           ORDER BY p.due_date LIMIT 250""").fetchall()
         tax=db.execute("""SELECT currency,SUM(tax_amount) tax_total FROM invoices
           WHERE status NOT IN ('rejected') GROUP BY currency""").fetchall()
-        suppliers=db.execute("""SELECT supplier_name,currency,COUNT(*) invoice_count,
-          SUM(total_amount) total_amount FROM invoices GROUP BY supplier_name,currency
-          ORDER BY supplier_name""").fetchall()
+        suppliers=db.execute("""SELECT i.supplier_name,i.currency,COUNT(*) invoice_count,
+          SUM(i.total_amount) total_amount,
+          SUM(COALESCE(p.paid,0)) paid_amount,
+          SUM(MAX(0,i.total_amount-COALESCE(p.paid,0))) outstanding_amount
+          FROM invoices i LEFT JOIN (
+            SELECT invoice_id,SUM(amount) paid FROM payment_schedule
+            WHERE status='recorded' GROUP BY invoice_id
+          ) p ON p.invoice_id=i.invoice_id
+          WHERE i.status!='rejected' GROUP BY i.supplier_name,i.currency
+          ORDER BY i.supplier_name""").fetchall()
     return {"outstanding_by_currency":[dict(x) for x in outstanding],
             "tax_by_currency":[dict(x) for x in tax],
             "upcoming_payments":[dict(x) for x in due],

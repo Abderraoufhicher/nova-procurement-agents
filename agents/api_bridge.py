@@ -24,7 +24,7 @@ from uagents.communication import send_sync_message
 from uagents_core.identity import generate_user_address
 
 from agents.audit_log import record_api_event
-from agents import accounts
+from agents import accounts, finance_integration
 from agents.accounts import (MAX_INVOICE_BYTES, get_invoice, invoice_path, list_invoices, save_invoice)
 from agents.procurement_protocol import (
     DemandForecastRequest,
@@ -398,6 +398,97 @@ async def get_invoice_history(invoice_id: str, user: dict = Depends(current_acco
 @app.get("/api/accounts/reports")
 async def get_accounts_reports(user: dict = Depends(current_accounts_user)):
     return accounts.accounts_reports()
+
+
+# Supplier / approved PO / invoice / installment integration.
+@app.get("/api/accounts/suppliers")
+async def list_finance_suppliers(user: dict = Depends(current_accounts_user)):
+    return {"suppliers": finance_integration.list_suppliers()}
+
+
+@app.post("/api/accounts/suppliers")
+async def create_finance_supplier(request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        supplier = finance_integration.register_supplier(
+            legal_name=data["legal_name"], actor=user["username"],
+            supplier_code=data.get("supplier_code",""), contact_name=data.get("contact_name",""),
+            email=data.get("email",""), phone=data.get("phone",""), address=data.get("address",""),
+            tax_number=data.get("tax_number",""), payment_terms=data.get("payment_terms",""),
+            currency=data.get("currency","AED"))
+        return {"supplier": supplier}
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/accounts/purchase-orders")
+async def list_finance_purchase_orders(user: dict = Depends(current_accounts_user)):
+    return {"purchase_orders": finance_integration.list_purchase_orders()}
+
+
+@app.get("/api/accounts/purchase-orders/{po_reference}")
+async def get_finance_purchase_order(po_reference: str, user: dict = Depends(current_accounts_user)):
+    try:
+        return {"purchase_order": finance_integration.get_purchase_order(po_reference)}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Purchase order not found.") from exc
+
+
+@app.post("/api/accounts/purchase-orders/import")
+async def import_finance_purchase_order(request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        po = finance_integration.import_purchase_order(
+            po_reference=data["po_reference"], supplier_id=data["supplier_id"],
+            currency=data["currency"], approval_reference=data["approval_reference"],
+            lines=data["lines"], actor=user["username"], source=data.get("source","manual"))
+        return {"purchase_order": po}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/accounts/invoices/{invoice_id}/link-po")
+async def link_finance_invoice(invoice_id: str, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
+    try:
+        return finance_integration.link_invoice_to_po(invoice_id, user["username"])
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Invoice not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/accounts/payments")
+async def list_finance_payments(invoice_id: str = "", user: dict = Depends(current_accounts_user)):
+    return {"payments": finance_integration.payment_overview(invoice_id)}
+
+
+@app.post("/api/accounts/invoices/{invoice_id}/installments")
+async def schedule_finance_installment(invoice_id: str, request: Request,
+                                       user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        return finance_integration.schedule_installment(
+            invoice_id, float(data["amount"]), data["due_date"], user["username"])
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/accounts/payments/{payment_id}/record")
+async def record_finance_installment(payment_id: str, request: Request,
+                                     user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        return finance_integration.record_installment(
+            payment_id, data["payment_reference"], user["username"])
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Scheduled payment not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 app.mount("/", StaticFiles(directory="web", html=True), name="workspace")
