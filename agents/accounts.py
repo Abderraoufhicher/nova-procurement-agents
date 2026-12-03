@@ -405,6 +405,9 @@ def match_invoice(invoice_id, actor):
             issues.append("مجموع بنود الفاتورة لا يطابق الإجمالي/الإجمالي قبل الضريبة المسجل.")
         if invoice["subtotal"] and abs(float(invoice["subtotal"])+float(invoice["tax_amount"])-float(invoice["total_amount"])) > max(0.05,float(invoice["total_amount"])*0.005):
             issues.append("الإجمالي قبل الضريبة + الضريبة لا يساوي الإجمالي النهائي.")
+        expected_tax=float(invoice["subtotal"])*float(invoice["tax_rate"])/100
+        if invoice["tax_rate"] and abs(expected_tax-float(invoice["tax_amount"])) > max(0.05,expected_tax*0.01):
+            issues.append("قيمة الضريبة لا تتوافق مع نسبة الضريبة المسجلة.")
         matched=bool(lines) and not issues and len(results)==len(lines)
         status="matched" if matched else "match_exception"
         db.execute("UPDATE invoices SET status=? WHERE invoice_id=?", (status,invoice_id))
