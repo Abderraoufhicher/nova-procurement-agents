@@ -34,6 +34,9 @@ Build a modular procurement assistant that supports sourcing, RFQs, quotation ev
 - RFQ agent that prepares an email draft and review checklist without sending it to suppliers.
 - Negotiation agent that prepares counteroffer drafts from a user-supplied target and never contacts suppliers.
 - Purchase Order agent that prepares internal drafts only; it always returns `approval_required=true` and `release_allowed=false`.
+- Follow-up agent that records PO status and flags missed promised delivery dates.
+- Inventory agent that stores stock snapshots and calculates reorder review alerts without placing orders.
+- Demand Forecast agent that computes a transparent average-consumption baseline and suggested reorder point.
 - Pure-Python quotation comparison rules with mixed-currency, mixed-quantity and non-finite-value rejection.
 - Purchase-order approval validation requiring an approver and audit reference.
 - Dependency-free unit tests and GitHub Actions validation workflow.
@@ -41,7 +44,7 @@ Build a modular procurement assistant that supports sourcing, RFQs, quotation ev
 ## Current limitations
 
 - Supplier Research has no live search/data provider yet.
-- Follow-up, Inventory Management and Demand Forecasting remain planned; the full nine-role workflow is not complete.
+- Supplier Research still lacks a live provider; the full nine-role workflow still requires end-to-end integration, tests and a user interface.
 - No ERP, email, WhatsApp, accounting, inventory database, or supplier portal integration is connected.
 - Agent addresses and private seeds must be configured after deployment.
 - Do not use this foundation for real purchase commitments until integration, tests, access controls and human approval workflows are complete.
