@@ -91,8 +91,6 @@ def require_configuration() -> None:
         raise HTTPException(status_code=503, detail="Bridge authentication is not configured.")
     if not MANAGER_ADDRESS.startswith("agent1"):
         raise HTTPException(status_code=503, detail="Procurement Manager address is not configured.")
-    if not NOVA_API_URL.startswith("https://") or len(NOVA_API_TOKEN.split(".")) != 3:
-        raise HTTPException(status_code=503, detail="NOVA Platform HTTPS URL and JWT authentication are not configured.")
 
 
 def _post_platform_event(event: dict[str, Any]) -> bool:
