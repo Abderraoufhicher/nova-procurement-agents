@@ -35,7 +35,7 @@ Use a separate private seed for each agent. Never use the example placeholders, 
 
 1. Open this repository in GitHub Codespaces from the browser.
 2. In the Codespaces terminal, create a Python virtual environment and install dependencies from `requirements.txt`. This installs only inside the cloud Codespace, not on the user's device.
-3. Set the manager and all specialist seed variables securely, including `NOVA_QUOTATION_ANALYSIS_SEED`, `NOVA_RFQ_AGENT_SEED` and `NOVA_NEGOTIATION_AGENT_SEED`, `NOVA_PURCHASE_ORDER_SEED`.
+3. Set the manager and all specialist seed variables securely, including `NOVA_QUOTATION_ANALYSIS_SEED`, `NOVA_RFQ_AGENT_SEED`, `NOVA_NEGOTIATION_AGENT_SEED`, `NOVA_PURCHASE_ORDER_SEED`, `NOVA_FOLLOW_UP_SEED`, `NOVA_INVENTORY_SEED` and `NOVA_DEMAND_FORECAST_SEED`.
 4. Start the Supplier Research agent first with `python -m agents.supplier_research`.
 5. Open the Agent Inspector URL printed in the Codespaces terminal. In Agentverse, connect this agent using **Connect → Mailbox** and finish the mailbox setup.
 6. Copy its `agent1q...` address into `NOVA_SUPPLIER_RESEARCH_ADDRESS` for the Manager.
@@ -48,7 +48,7 @@ Use a separate private seed for each agent. Never use the example placeholders, 
 13. Start the Inventory agent with `python -m agents.inventory_agent` and connect it separately using **Connect → Mailbox**.
 14. Start the Demand Forecast agent with `python -m agents.demand_forecast_agent` and connect it separately using **Connect → Mailbox**.
 15. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
-16. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for both specialist agents, then restart them so the address is loaded.
+16. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for all specialist agents, then restart them so the address is loaded.
 17. Copy the Quotation Analysis address into `NOVA_QUOTATION_ANALYSIS_ADDRESS` for the Manager and restart the Manager.
 18. Copy the RFQ Agent address into `NOVA_RFQ_AGENT_ADDRESS` for the Manager and restart the Manager.
 19. Copy the Negotiation Agent address into `NOVA_NEGOTIATION_AGENT_ADDRESS` for the Manager and restart the Manager.
