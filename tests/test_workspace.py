@@ -6,11 +6,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkspaceTests(unittest.TestCase):
-    def test_workspace_has_all_eight_workflow_templates(self):
+    def test_workspace_exposes_only_six_active_agent_tasks(self):
         page = (ROOT / "web" / "index.html").read_text()
         for workflow_id in [
-            "supplier", "quotes", "rfq", "negotiation",
-            "po", "followup", "inventory", "forecast",
+            "quotes", "negotiation", "po", "followup", "inventory", "forecast",
         ]:
             with self.subTest(workflow_id=workflow_id):
                 self.assertIn('id:"' + workflow_id + '"', page)
@@ -34,16 +33,18 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn("MAX_BODY_BYTES", bridge)
         self.assertIn("RATE_LIMIT", bridge)
 
-    def test_manager_exposes_all_eight_query_routes(self):
+    def test_manager_exposes_only_active_specialist_query_routes(self):
         manager = (ROOT / "agents" / "procurement_manager.py").read_text()
         for model in [
-            "SupplierResearchRequest", "QuotationAnalysisRequest",
-            "RFQPreparationRequest", "NegotiationPlanRequest",
+            "QuotationAnalysisRequest", "NegotiationPlanRequest",
             "PurchaseOrderDraftRequest", "FollowUpUpdateRequest",
             "InventoryUpdateRequest", "DemandForecastRequest",
         ]:
             with self.subTest(model=model):
                 self.assertIn(f"@procurement_manager.on_query(model={model}", manager)
+        self.assertIn("@procurement_manager.on_query(model=RFQTeamStartRequest", manager)
+        self.assertNotIn("SupplierResearchRequest", manager)
+        self.assertNotIn("RFQPreparationRequest", manager)
 
     def test_audit_log_persists_metadata_without_payload_or_secrets(self):
         import sqlite3
@@ -77,15 +78,6 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(module.validate_environment(values), [])
         values[module.SEED_VARIABLES[1]] = values[module.SEED_VARIABLES[0]]
         self.assertTrue(any("must be unique" in error for error in module.validate_environment(values)))
-
-    def test_supplier_search_leads_are_marked_unverified_and_sourced(self):
-        protocol = (ROOT / "agents" / "procurement_protocol.py").read_text()
-        supplier = (ROOT / "agents" / "supplier_research.py").read_text()
-        self.assertIn('verification_status: str = "unverified"', protocol)
-        self.assertIn('source_url: str = ""', protocol)
-        self.assertIn('"unverified_search_lead"', supplier)
-        self.assertIn('"retrieved_at"', supplier)
-        self.assertIn("No supplier was invented", supplier)
 
     def test_purchase_order_query_is_hard_blocked_from_release(self):
         manager = (ROOT / "agents" / "procurement_manager.py").read_text()
