@@ -181,7 +181,7 @@ def dashboard(role):
         alerts.append({"type":"invoice_due_soon","reference":x["invoice_id"],"message":f"فاتورة تقترب من الاستحقاق: {x['invoice_number']} — {x['due_date']}"})
     for x in overdue_pr:
         alerts.append({"type":"overdue_purchase_request","reference":x["request_id"],"message":f"طلب شراء تجاوز تاريخ الحاجة: {x['title']} — {x['needed_by']}"})
-    if role in ("purchase_officer","purchase_manager"):
+    if role in ("purchase_officer","purchase_manager","procurement_viewer"):
         visible_prs = prs
         return {"role":role,"purchase_requests_total":len(prs),
                 "open_purchase_requests":sum(x["status"] in ("submitted","under_review") for x in prs),
