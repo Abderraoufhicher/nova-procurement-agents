@@ -197,9 +197,14 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         if code.casefold() in seen: raise ValueError("رمز الصنف مكرر داخل التعديل.")
         seen.add(code.casefold())
         qty, price = float(line.get("quantity", 0)), float(line.get("unit_price", -1))
-        if qty <= 0 or price < 0: raise ValueError("كمية أو سعر البند غير صالح.")
+        discount, tax_rate = float(line.get("discount_rate",0)), float(line.get("tax_rate",0))
+        if qty <= 0 or price < 0 or discount < 0 or discount > 100 or tax_rate < 0 or tax_rate > 100:
+            raise ValueError("كمية أو سعر أو نسبة خصم/ضريبة البند غير صالحة.")
+        subtotal = qty * price * (1-discount/100)
+        tax = subtotal * tax_rate / 100
         normalized.append((code,str(line.get("description",""))[:300],qty,price,
-                           str(line.get("unit",""))[:30],str(line.get("specification",""))[:300]))
+                           str(line.get("unit",""))[:30],str(line.get("specification",""))[:300],
+                           discount,tax_rate,subtotal,tax,subtotal+tax))
     with accounts._connect() as db:
         _init(db)
         head = db.execute("SELECT * FROM po_headers WHERE lower(po_reference)=lower(?)", (po_reference,)).fetchone()
@@ -217,10 +222,15 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         db.execute("INSERT INTO purchase_order_revisions VALUES (?,?,?,?,?,?,?,?)",
             ("POREV-"+uuid.uuid4().hex[:12],po_reference,next_revision,revision_reference,snapshot,actor,_now(),str(note)[:1000]))
         db.execute("DELETE FROM po_lines WHERE lower(po_reference)=lower(?)",(po_reference,))
-        for code,desc,qty,price,unit,spec in normalized:
-            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification) VALUES (?,?,?,?,?,?,?,?,?)",
-                ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,head["currency"],unit,spec))
-        db.execute("UPDATE finance_po_meta SET revision_no=? WHERE po_reference=?",(next_revision,head["po_reference"]))
+        for code,desc,qty,price,unit,spec,discount,tax_rate,subtotal,tax,line_total in normalized:
+            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification,discount_rate,tax_rate,line_subtotal,line_tax,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,head["currency"],unit,spec,discount,tax_rate,subtotal,tax,line_total))
+        new_subtotal = sum(x[8] for x in normalized)
+        new_tax = sum(x[9] for x in normalized)
+        if float(meta["discount_amount"] or 0) > new_subtotal: raise ValueError("الخصم المسجل يتجاوز قيمة البنود بعد التعديل.")
+        new_total = round(new_subtotal - float(meta["discount_amount"] or 0) + float(meta["shipping_cost"] or 0) + new_tax,2)
+        db.execute("UPDATE finance_po_meta SET revision_no=?,tax_amount=?,grand_total=? WHERE po_reference=?",
+                   (next_revision,new_tax,new_total,head["po_reference"]))
         db.execute("INSERT INTO purchase_order_events VALUES (?,?,?,?,?,?,?)",
             ("POEVT-"+uuid.uuid4().hex[:12],head["po_reference"],"revised",actor,str(note)[:1000],revision_reference,_now()))
     return get_purchase_order(po_reference)
