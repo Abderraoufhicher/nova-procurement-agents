@@ -458,7 +458,8 @@ async def import_finance_purchase_order(request: Request, user: dict = Depends(c
         po = finance_integration.import_purchase_order(
             po_reference=data["po_reference"], supplier_id=data["supplier_id"],
             currency=data["currency"], approval_reference=data["approval_reference"],
-            lines=data["lines"], actor=user["username"], source=data.get("source","manual"))
+            lines=data["lines"], actor=user["username"], source=data.get("source","manual"),
+            pr_reference=data.get("pr_reference",""))
         return {"purchase_order": po}
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
