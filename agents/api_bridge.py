@@ -269,6 +269,20 @@ async def upload_invoice(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.post("/api/accounts/ocr")
+async def accounts_ocr(file: UploadFile = File(...), user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
+    content = await file.read(MAX_INVOICE_BYTES + 1)
+    if not content or len(content) > MAX_INVOICE_BYTES:
+        raise HTTPException(status_code=413, detail="الملف فارغ أو يتجاوز 10 MB.")
+    try:
+        return accounts.ocr_document(content, file.content_type or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @app.get("/api/accounts/invoices")
 async def get_invoices(po_reference: str = "", user: dict = Depends(current_accounts_user)):
     return {"invoices": list_invoices(po_reference)}
