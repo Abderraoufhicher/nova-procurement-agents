@@ -101,6 +101,8 @@ def _event(db, invoice_id, event, actor, note="", reference=""):
 
 def image_to_pdf(image_bytes: bytes) -> bytes:
     with Image.open(io.BytesIO(image_bytes)) as source:
+        if source.width * source.height > 30_000_000:
+            raise ValueError("الصورة تتجاوز الحد الآمن للأبعاد.")
         image = ImageOps.exif_transpose(source).convert("RGB")
         page_w, page_h = A4
         margin = 28
@@ -211,9 +213,11 @@ def ocr_document(content: bytes, content_type: str, languages: str = "eng+ara") 
                 image = Image.open(io.BytesIO(pix.tobytes("png")))
                 chunks.append(pytesseract.image_to_string(image, lang=languages))
             doc.close()
-            text = "\\n".join(chunks)
+            text = "\n".join(chunks)
         elif content_type in ALLOWED_IMAGE_TYPES:
             image = Image.open(io.BytesIO(content))
+            if image.width * image.height > 30_000_000:
+                raise ValueError("الصورة تتجاوز الحد الآمن للأبعاد.")
             text = pytesseract.image_to_string(ImageOps.exif_transpose(image), lang=languages)
         else:
             raise ValueError("صيغة OCR المدعومة PDF أو JPG أو PNG أو WEBP.")
