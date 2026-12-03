@@ -16,7 +16,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from uagents.envelope import Envelope
+from uagents_core.envelope import Envelope
+from uagents_core.types import MsgStatus
 from uagents.query import query
 
 from agents.procurement_protocol import (
@@ -133,8 +134,8 @@ async def submit_task(
             raise HTTPException(status_code=502, detail="Manager returned an unreadable response.") from exc
     if envelope is None:
         raise HTTPException(status_code=504, detail="Manager response timed out.")
-    if hasattr(envelope, "model_dump"):
-        return envelope.model_dump()
+    if isinstance(envelope, MsgStatus):
+        raise HTTPException(status_code=502, detail=f"Manager message was not delivered: {envelope.status}")
     raise HTTPException(status_code=502, detail="Manager returned an unsupported response.")
 
 
