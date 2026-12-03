@@ -1,0 +1,282 @@
+"""Supplier, purchase-order, invoice and installment-payment integration.
+
+PO imports are explicitly approved human records; generated PO drafts are never
+automatically promoted to live purchase orders. Payments are recorded only after
+an external bank/payment action and never executed by this module.
+"""
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import datetime, timezone
+
+from agents import accounts
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _clean(value, label, limit=180):
+    value = str(value or "").strip()
+    if not value or len(value) > limit:
+        raise ValueError(f"{label} مطلوب ولا يتجاوز {limit} حرفاً.")
+    return value
+
+
+def _init(db):
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS suppliers (
+      supplier_id TEXT PRIMARY KEY, supplier_code TEXT NOT NULL UNIQUE,
+      legal_name TEXT NOT NULL, contact_name TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '', tax_number TEXT NOT NULL DEFAULT '',
+      payment_terms TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'AED',
+      active INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_suppliers_legal_name
+      ON suppliers(lower(legal_name));
+    CREATE TABLE IF NOT EXISTS finance_po_meta (
+      po_reference TEXT PRIMARY KEY, supplier_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'approved', source TEXT NOT NULL DEFAULT 'manual',
+      approved_by TEXT NOT NULL, approved_at TEXT NOT NULL,
+      FOREIGN KEY(supplier_id) REFERENCES suppliers(supplier_id)
+    );
+    """)
+    for table in ("invoices", "po_headers"):
+        columns = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+        if "supplier_id" not in columns:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN supplier_id TEXT")
+    db.commit()
+
+
+def register_supplier(*, legal_name, actor, supplier_code="", contact_name="",
+                      email="", phone="", address="", tax_number="",
+                      payment_terms="", currency="AED"):
+    legal_name = _clean(legal_name, "اسم المورد", 180)
+    currency = _clean(currency, "العملة", 3).upper()
+    if not re.fullmatch(r"[A-Z]{3}", currency):
+        raise ValueError("رمز العملة يجب أن يتكون من 3 أحرف.")
+    supplier_code = (supplier_code or "").strip() or "SUP-" + uuid.uuid4().hex[:8].upper()
+    with accounts._connect() as db:
+        _init(db)
+        existing = db.execute(
+            "SELECT * FROM suppliers WHERE lower(legal_name)=lower(?) OR supplier_code=?",
+            (legal_name, supplier_code)).fetchone()
+        if existing:
+            if existing["legal_name"].casefold() != legal_name.casefold() or existing["supplier_code"] != supplier_code:
+                raise ValueError("اسم المورد أو رمزه مستخدم لمورد آخر.")
+            db.execute("""UPDATE suppliers SET contact_name=?,email=?,phone=?,address=?,
+                tax_number=?,payment_terms=?,currency=?,updated_at=? WHERE supplier_id=?""",
+                (contact_name.strip(), email.strip(), phone.strip(), address.strip(),
+                 tax_number.strip(), payment_terms.strip(), currency, _now(), existing["supplier_id"]))
+            supplier_id = existing["supplier_id"]
+        else:
+            supplier_id = "SUP-" + uuid.uuid4().hex[:12].upper()
+            db.execute("""INSERT INTO suppliers
+                (supplier_id,supplier_code,legal_name,contact_name,email,phone,address,
+                 tax_number,payment_terms,currency,created_by,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (supplier_id,supplier_code,legal_name,contact_name.strip(),email.strip(),
+                 phone.strip(),address.strip(),tax_number.strip(),payment_terms.strip(),
+                 currency,actor,_now(),_now()))
+    return get_supplier(supplier_id)
+
+
+def get_supplier(supplier_id):
+    with accounts._connect() as db:
+        _init(db)
+        row = db.execute("SELECT * FROM suppliers WHERE supplier_id=?", (supplier_id,)).fetchone()
+    if not row:
+        raise KeyError(supplier_id)
+    return dict(row)
+
+
+def list_suppliers(active_only=True):
+    with accounts._connect() as db:
+        _init(db)
+        sql = "SELECT * FROM suppliers" + (" WHERE active=1" if active_only else "") + " ORDER BY legal_name LIMIT 500"
+        return [dict(r) for r in db.execute(sql).fetchall()]
+
+
+def import_purchase_order(*, po_reference, supplier_id, currency, approval_reference,
+                          lines, actor, source="manual"):
+    po_reference = _clean(po_reference, "رقم أمر الشراء", 80)
+    currency = _clean(currency, "العملة", 3).upper()
+    approval_reference = _clean(approval_reference, "مرجع اعتماد PO", 120)
+    if not isinstance(lines, list) or not lines or len(lines) > 200:
+        raise ValueError("يجب إدخال 1 إلى 200 بند في أمر الشراء.")
+    supplier = get_supplier(supplier_id)
+    if supplier["currency"] != currency:
+        raise ValueError("عملة أمر الشراء لا تطابق العملة الأساسية للمورد.")
+    normalized = []
+    seen = set()
+    for line in lines:
+        code = _clean(line.get("item_code"), "رمز الصنف", 80)
+        if code.casefold() in seen:
+            raise ValueError("رمز الصنف مكرر داخل أمر الشراء.")
+        seen.add(code.casefold())
+        qty, price = float(line.get("quantity", 0)), float(line.get("unit_price", -1))
+        if qty <= 0 or price < 0:
+            raise ValueError("كمية وسعر بند أمر الشراء غير صالحين.")
+        normalized.append((code, str(line.get("description", ""))[:300], qty, price))
+    accounts.upsert_po_header(po_reference=po_reference,
+        supplier_name=supplier["legal_name"], currency=currency,
+        approved_reference=approval_reference, actor=actor)
+    for code, description, qty, price in normalized:
+        accounts.upsert_po_line(po_reference=po_reference, item_code=code,
+            description=description, quantity=qty, unit_price=price,
+            currency=currency, actor=actor)
+    with accounts._connect() as db:
+        _init(db)
+        existing = db.execute("SELECT supplier_id FROM finance_po_meta WHERE po_reference=?",
+                               (po_reference,)).fetchone()
+        if existing and existing["supplier_id"] != supplier_id:
+            raise ValueError("لا يمكن تغيير المورد لأمر شراء مسجل.")
+        db.execute("""INSERT INTO finance_po_meta
+            (po_reference,supplier_id,status,source,approved_by,approved_at)
+            VALUES (?,?,'approved',?,?,?)
+            ON CONFLICT(po_reference) DO UPDATE SET source=excluded.source,
+            approved_by=excluded.approved_by,approved_at=excluded.approved_at""",
+            (po_reference,supplier_id,source,actor,_now()))
+        db.execute("UPDATE po_headers SET supplier_id=? WHERE po_reference=?",
+                   (supplier_id,po_reference))
+    return get_purchase_order(po_reference)
+
+
+def get_purchase_order(po_reference):
+    with accounts._connect() as db:
+        _init(db)
+        head = db.execute("""SELECT h.*,m.status po_status,m.source,m.approved_by,m.approved_at,
+            s.supplier_code,s.legal_name supplier_legal_name,s.email supplier_email,
+            s.phone supplier_phone,s.tax_number supplier_tax_number
+            FROM po_headers h JOIN finance_po_meta m ON m.po_reference=h.po_reference
+            JOIN suppliers s ON s.supplier_id=m.supplier_id
+            WHERE lower(h.po_reference)=lower(?)""", (po_reference,)).fetchone()
+        if not head:
+            raise KeyError(po_reference)
+        lines = db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?) ORDER BY item_code",
+                           (po_reference,)).fetchall()
+    result = dict(head)
+    result["lines"] = [dict(x) for x in lines]
+    result["po_total"] = round(sum(float(x["quantity"])*float(x["unit_price"]) for x in lines), 2)
+    return result
+
+
+def list_purchase_orders():
+    with accounts._connect() as db:
+        _init(db)
+        rows = db.execute("""SELECT h.po_reference,h.supplier_name,h.currency,h.approved_reference,
+            m.status,m.source,m.approved_by,m.approved_at,s.supplier_id,s.supplier_code
+            FROM po_headers h JOIN finance_po_meta m ON m.po_reference=h.po_reference
+            JOIN suppliers s ON s.supplier_id=m.supplier_id ORDER BY m.approved_at DESC LIMIT 500""").fetchall()
+    return [dict(r) for r in rows]
+
+
+def link_invoice_to_po(invoice_id, actor):
+    invoice = accounts.get_invoice(invoice_id)
+    with accounts._connect() as db:
+        _init(db)
+        po = db.execute("""SELECT h.*,m.supplier_id,m.status po_status,s.legal_name
+            FROM po_headers h JOIN finance_po_meta m ON m.po_reference=h.po_reference
+            JOIN suppliers s ON s.supplier_id=m.supplier_id
+            WHERE lower(h.po_reference)=lower(?)""", (invoice["po_reference"],)).fetchone()
+        if not po:
+            raise ValueError("أمر الشراء غير موجود في سجل أوامر الشراء المعتمدة.")
+        if po["po_status"] != "approved":
+            raise ValueError("أمر الشراء ليس معتمداً.")
+        if po["legal_name"].casefold() != invoice["supplier_name"].strip().casefold():
+            raise ValueError("المورد في الفاتورة لا يطابق المورد المرتبط بأمر الشراء.")
+        if po["currency"] != invoice["currency"]:
+            raise ValueError("عملة الفاتورة لا تطابق عملة أمر الشراء.")
+        db.execute("UPDATE invoices SET supplier_id=? WHERE invoice_id=?",
+                   (po["supplier_id"],invoice_id))
+        accounts._event(db,invoice_id,"supplier_po_linked",actor,
+                        "تم ربط الفاتورة بالمورد الرئيسي وأمر الشراء",invoice["po_reference"])
+    return {"invoice_id":invoice_id,"po_reference":invoice["po_reference"],
+            "supplier_id":po["supplier_id"],"supplier_name":po["legal_name"],"linked":True}
+
+
+def schedule_installment(invoice_id, amount, due_date, actor):
+    invoice = accounts.get_invoice(invoice_id)
+    if invoice["status"] not in ("approved","scheduled","partially_paid"):
+        raise ValueError("لا يمكن جدولة دفعة إلا لفاتورة معتمدة.")
+    try:
+        datetime.strptime(due_date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError("تاريخ الدفعة يجب أن يكون YYYY-MM-DD.") from exc
+    amount = float(amount)
+    if amount <= 0:
+        raise ValueError("مبلغ الدفعة يجب أن يكون أكبر من صفر.")
+    with accounts._connect() as db:
+        _init(db)
+        totals = db.execute("""SELECT
+            COALESCE(SUM(CASE WHEN status IN ('scheduled','recorded') THEN amount ELSE 0 END),0) committed,
+            COALESCE(SUM(CASE WHEN status='recorded' THEN amount ELSE 0 END),0) paid
+            FROM payment_schedule WHERE invoice_id=?""",(invoice_id,)).fetchone()
+        remaining = float(invoice["total_amount"]) - float(totals["committed"])
+        if amount > remaining + 0.001:
+            raise ValueError(f"مبلغ الدفعة يتجاوز الرصيد المتاح ({max(0,remaining):.2f} {invoice['currency']}).")
+        payment_id = "PAY-" + uuid.uuid4().hex[:12].upper()
+        db.execute("""INSERT INTO payment_schedule
+            (payment_id,invoice_id,due_date,amount,currency,status,payment_reference,recorded_by,recorded_at)
+            VALUES (?,?,?,?,?,'scheduled','',?,?)""",
+            (payment_id,invoice_id,due_date,amount,invoice["currency"],actor,_now()))
+        status = "partially_paid" if float(totals["paid"]) > 0 else "scheduled"
+        db.execute("UPDATE invoices SET status=? WHERE invoice_id=?",(status,invoice_id))
+        accounts._event(db,invoice_id,"payment_scheduled",actor,
+            f"Scheduled installment {amount} {invoice['currency']} for {due_date}",payment_id)
+    return {"payment_id":payment_id,"invoice_id":invoice_id,"amount":amount,
+            "currency":invoice["currency"],"due_date":due_date,"status":"scheduled",
+            "message":"جدولة فقط؛ لم يتم تنفيذ أي تحويل مالي."}
+
+
+def record_installment(payment_id, payment_reference, actor):
+    payment_reference = _clean(payment_reference,"مرجع الدفع الخارجي",160)
+    with accounts._connect() as db:
+        _init(db)
+        payment = db.execute("SELECT * FROM payment_schedule WHERE payment_id=?",
+                             (payment_id,)).fetchone()
+        if not payment:
+            raise KeyError(payment_id)
+        if payment["status"] != "scheduled":
+            raise ValueError("هذه الدفعة ليست في حالة مجدولة.")
+        db.execute("""UPDATE payment_schedule SET status='recorded',payment_reference=?,
+            recorded_by=?,recorded_at=? WHERE payment_id=?""",
+            (payment_reference,actor,_now(),payment_id))
+        totals = db.execute("""SELECT i.total_amount,
+            COALESCE(SUM(CASE WHEN p.status='recorded' THEN p.amount ELSE 0 END),0) paid
+            FROM invoices i LEFT JOIN payment_schedule p ON p.invoice_id=i.invoice_id
+            WHERE i.invoice_id=? GROUP BY i.invoice_id""",(payment["invoice_id"],)).fetchone()
+        status = "paid" if float(totals["paid"]) >= float(totals["total_amount"])-0.01 else "partially_paid"
+        db.execute("UPDATE invoices SET status=? WHERE invoice_id=?",(status,payment["invoice_id"]))
+        accounts._event(db,payment["invoice_id"],"installment_recorded",actor,
+                        f"Recorded installment {payment['amount']} {payment['currency']}",
+                        payment_reference)
+    return {"payment_id":payment_id,"invoice_id":payment["invoice_id"],
+            "amount":payment["amount"],"currency":payment["currency"],
+            "status":"recorded","invoice_status":status,
+            "message":"تم تسجيل مرجع دفع خارجي فقط؛ لم ينفذ النظام أي تحويل."}
+
+
+def payment_overview(invoice_id=""):
+    with accounts._connect() as db:
+        _init(db)
+        where, params = ("WHERE p.invoice_id=?", (invoice_id,)) if invoice_id else ("",())
+        rows = db.execute(f"""SELECT p.*,i.invoice_number,i.supplier_name,i.po_reference,
+            i.total_amount invoice_total FROM payment_schedule p
+            JOIN invoices i ON i.invoice_id=p.invoice_id {where}
+            ORDER BY p.due_date,p.recorded_at""",params).fetchall()
+        result=[]
+        for row in rows:
+            item=dict(row)
+            sums=db.execute("""SELECT
+                COALESCE(SUM(CASE WHEN status='recorded' THEN amount ELSE 0 END),0) paid,
+                COALESCE(SUM(CASE WHEN status='scheduled' THEN amount ELSE 0 END),0) scheduled
+                FROM payment_schedule WHERE invoice_id=?""",(row["invoice_id"],)).fetchone()
+            item["paid_total"]=float(sums["paid"])
+            item["scheduled_total"]=float(sums["scheduled"])
+            item["balance_remaining"]=max(0.0,float(row["invoice_total"])-item["paid_total"])
+            result.append(item)
+    return result
