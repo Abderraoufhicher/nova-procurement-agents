@@ -139,7 +139,7 @@ async def return_inventory_update(
 async def route_demand_forecast(
     ctx: Context, sender: str, msg: DemandForecastRequest
 ):
-    if not DEMAND_FORECAST_AGENT_ADDRESS:
+    if not INVENTORY_AGENT_ADDRESS:
         await ctx.send(
             sender,
             DemandForecastResponse(
@@ -192,7 +192,7 @@ async def route_demand_forecast(
         return
 
     ctx.storage.set(key, sender)
-    await ctx.send(DEMAND_FORECAST_AGENT_ADDRESS, msg)
+    await ctx.send(INVENTORY_AGENT_ADDRESS, msg)
     ctx.logger.info(f"Forwarded demand forecast {msg.request_id}")
 
 
@@ -200,7 +200,7 @@ async def route_demand_forecast(
 async def return_demand_forecast(
     ctx: Context, sender: str, msg: DemandForecastResponse
 ):
-    if not DEMAND_FORECAST_AGENT_ADDRESS or sender != DEMAND_FORECAST_AGENT_ADDRESS:
+    if not INVENTORY_AGENT_ADDRESS or sender != INVENTORY_AGENT_ADDRESS:
         ctx.logger.warning("Ignored demand forecast response from an untrusted sender.")
         return
 
