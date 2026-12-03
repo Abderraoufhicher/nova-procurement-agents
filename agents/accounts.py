@@ -349,7 +349,7 @@ def upsert_po_line(*, po_reference, item_code, description, quantity, unit_price
         header = db.execute("SELECT currency FROM po_headers WHERE lower(po_reference)=lower(?)", (po_reference.strip(),)).fetchone()
         if not header: raise ValueError("يجب تسجيل رأس أمر الشراء قبل إضافة البنود.")
         if header["currency"] != currency.strip().upper(): raise ValueError("عملة البند يجب أن تطابق عملة رأس أمر الشراء.")
-        db.execute("""INSERT INTO po_lines VALUES (?,?,?,?,?,?,?)
+        db.execute("""INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency) VALUES (?,?,?,?,?,?,?)
           ON CONFLICT(po_reference,item_code) DO UPDATE SET description=excluded.description,
           quantity=excluded.quantity,unit_price=excluded.unit_price,currency=excluded.currency""",
           ("POL-"+uuid.uuid4().hex[:10],po_reference.strip(),item_code.strip(),description.strip(),
