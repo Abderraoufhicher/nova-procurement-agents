@@ -154,6 +154,7 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         normalized.append((code, str(line.get("description", ""))[:300], qty, price,
                            str(line.get("unit", ""))[:30], str(line.get("specification", ""))[:300],
                            discount, line_tax_rate, line_subtotal, line_tax, line_subtotal + line_tax))
+    if discount_amount > sum(x[8] for x in normalized): raise ValueError("الخصم الإجمالي يتجاوز قيمة البنود قبل الضريبة.")
     with accounts._connect() as db:
         _init(db)
         supplier = db.execute("SELECT * FROM suppliers WHERE supplier_id=? AND active=1", (supplier_id,)).fetchone()
