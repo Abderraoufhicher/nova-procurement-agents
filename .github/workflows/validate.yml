@@ -25,5 +25,5 @@ jobs:
         run: python -c "from agents.api_bridge import app; print(app.title)"
       - name: Compile Python files
         run: python -m compileall -q agents tests
-      - name: Run procurement rule tests
+      - name: Run procurement and RFQ orchestration tests
         run: python -m unittest discover -s tests -v
