@@ -208,6 +208,8 @@ class RFQTeamStartRequest(Model):
     request_number: str
     items: list[str]
     supplier_names: list[str]
+    company_id: str = ""
+    purchase_request_id: str = ""
 
 
 class RFQTeamStartResponse(Model):
