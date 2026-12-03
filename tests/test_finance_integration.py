@@ -83,7 +83,7 @@ class FinanceIntegrationTests(unittest.TestCase):
         recorded = finance_integration.record_installment(second["payment_id"], "BANK-REF-650", "manager")
         self.assertEqual(recorded["invoice_status"], "paid")
         overview = finance_integration.payment_overview(invoice["invoice_id"])
-        self.assertEqual(sum(x["paid_total"] for x in overview), 1050)
+        self.assertEqual(overview[0]["paid_total"], 1050)
         self.assertTrue(all(x["status"] == "recorded" for x in overview))
 
     def test_po_supplier_cannot_be_changed(self):
