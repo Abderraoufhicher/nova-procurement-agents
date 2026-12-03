@@ -56,3 +56,12 @@ The Accounts module now has individual staff accounts and role checks, but the s
 - OCR requires the Tesseract binary plus Arabic and English language packs in Codespaces. Extracted text is untrusted draft text and never automatically approves or posts an invoice.
 - Payment schedules are accounting records only. Recording an external payment requires a reference and does not call a bank or execute a transfer.
 - Local SQLite records and PDF files still require backups and access controls at the Codespaces level. This is not a certified accounting package or tax filing system.
+
+
+## Phase 4 roles, exports and encrypted backups
+
+- The employee session cookie is scoped to the whole same-origin workspace so it can authenticate both Accounts and Administration routes. Keep HTTPS enabled.
+- Procurement-only roles are denied invoice, supplier-finance, payment and Accounts report endpoints. Their Excel workbook excludes invoices, payments and invoice histories.
+- API request auditing records method, route, status and authenticated employee metadata only; it does not capture request bodies, passwords, tokens, uploaded file contents or invoice amounts.
+- Backup archives are encrypted with AES-256-GCM using a key derived from `NOVA_BACKUP_ENCRYPTION_KEY`. Use a newly generated random secret with at least 32 characters. Store it only in Codespaces Secrets and keep it separate from downloaded backup files.
+- Backups are created on demand and downloaded by an Accounts Manager. This implementation does not yet provide scheduled offsite replication or a one-click restore workflow. Test recovery in a separate environment before relying on backups for disaster recovery.
