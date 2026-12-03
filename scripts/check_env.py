@@ -41,6 +41,13 @@ def validate_environment(environ: dict[str, str]) -> list[str]:
         if not value.startswith("agent1") or value.lower().startswith("agent1replace"):
             errors.append(f"{name} must contain a registered Agentverse agent address")
 
+    api_url = environ.get("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").strip()
+    if not api_url.startswith("https://"):
+        errors.append("NOVA_API_URL must use HTTPS")
+    api_token = environ.get("NOVA_API_TOKEN", "").strip()
+    if len(api_token.split(".")) != 3 or api_token.lower().startswith(PLACEHOLDER_PREFIXES):
+        errors.append("NOVA_API_TOKEN must be a private JWT access token issued by NOVA Platform")
+
     token = environ.get("NOVA_BRIDGE_API_TOKEN", "").strip()
     if len(token) < 32 or token.lower().startswith(PLACEHOLDER_PREFIXES):
         errors.append("NOVA_BRIDGE_API_TOKEN must be a private random value of at least 32 characters")
