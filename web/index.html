@@ -38,36 +38,116 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 
 </div>
 <div id="accountsPanel" hidden>
-<h2>الحسابات والفواتير — Accounts & Finance</h2>
-<p class="hint">ارفع فاتورة المورد PDF أو التقط صورة بكاميرا الهاتف. الصور المدعومة تُحوّل تلقائياً إلى PDF، ثم تُربط برقم أمر الشراء للمراجعة.</p>
-<div class="notice"><strong>مسار المراجعة:</strong> مستلمة ← مطابقة مع أمر الشراء والاستلام ← اعتماد محاسبي ← جاهزة للدفع ← مدفوعة. التسجيل هنا لا ينفّذ أي دفعة ولا يعتمد الفاتورة تلقائياً.</div>
-<form id="invoiceForm">
-<label for="invoiceFile">ملف الفاتورة (PDF)</label>
-<input id="invoiceFile" type="file" accept="application/pdf,.pdf" required>
-<label for="invoiceCamera">أو تصوير الفاتورة بالهاتف</label>
-<input id="invoiceCamera" type="file" accept="image/*" capture="environment">
-<p class="small">اختر PDF أو صورة واحدة. الصور JPG وPNG وWEBP تتحول إلى ملف PDF داخل النظام. الحد الأقصى 10 MB.</p>
-<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-<div><label for="invSupplier">اسم المورد</label><input id="invSupplier" required maxlength="160" placeholder="اسم المورد"></div>
-<div><label for="invNumber">رقم الفاتورة</label><input id="invNumber" required maxlength="80" placeholder="INV-0001"></div>
-<div><label for="invPO">رقم أمر الشراء PO</label><input id="invPO" required maxlength="80" placeholder="PO-0001"></div>
-<div><label for="invCurrency">العملة</label><select id="invCurrency" required><option value="AED">AED</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="SAR">SAR</option><option value="OMR">OMR</option><option value="DZD">DZD</option></select></div>
-<div><label for="invDate">تاريخ الفاتورة</label><input id="invDate" type="date" required></div>
-<div><label for="invDue">تاريخ الاستحقاق</label><input id="invDue" type="date" required></div>
-<div style="grid-column:1/-1"><label for="invTotal">إجمالي الفاتورة</label><input id="invTotal" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
-</div>
-<div class="actions"><button class="action primary" type="submit">رفع الفاتورة وربطها بأمر الشراء</button><button class="action" type="button" id="clearInvoice">مسح البيانات</button></div>
+<h2>الحسابات والمالية — Accounts & Finance</h2>
+<p class="hint">منظومة الفواتير والمطابقة والاعتماد وجدولة المستحقات والتقارير.</p>
+<div id="accountsAuth">
+<div class="notice">يستخدم قسم الحسابات حسابات موظفين مستقلة وصلاحيات منفصلة عن رمز ربط المشتريات.</div>
+<form id="accountsBootstrap" hidden>
+<h3>تهيئة أول مدير للحسابات</h3>
+<label>مفتاح التهيئة السري</label><input id="bootstrapKey" type="password" autocomplete="off">
+<label>اسم المستخدم</label><input id="bootstrapUser" required minlength="3">
+<label>كلمة المرور (12 حرفاً على الأقل)</label><input id="bootstrapPass" type="password" required minlength="12">
+<button class="action primary">إنشاء مدير الحسابات</button>
 </form>
-<div class="status" id="invoiceStatus" role="status"></div>
-<hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
-<h2>سجل فواتير الموردين</h2>
-<label for="filterPO">تصفية حسب رقم أمر الشراء</label>
-<input id="filterPO" placeholder="مثال: PO-0001">
-<div class="actions"><button class="action" id="refreshInvoices" type="button">تحديث السجل</button></div>
-<div id="invoiceList" class="small">أدخل رمز الاتصال ثم اضغط تحديث السجل.</div>
-<p class="small">حالة الفاتورة عند الرفع: بانتظار مراجعة الحسابات. المطابقة التلقائية مع كميات الاستلام وأصناف أمر الشراء غير مفعّلة بعد؛ يجب على الموظف مراجعتها واعتمادها يدوياً.</p>
+<form id="accountsLogin">
+<h3>تسجيل دخول موظف الحسابات</h3>
+<label>اسم المستخدم</label><input id="loginUser" required autocomplete="username">
+<label>كلمة المرور</label><input id="loginPass" type="password" required autocomplete="current-password">
+<button class="action primary">دخول</button>
+</form>
+<div id="authStatus" class="status" role="status"></div>
 </div>
-</section></main>
+<div id="accountsWorkspace" hidden>
+<div class="notice"><strong id="accountsIdentity"></strong> — لا ينفّذ النظام أي تحويل مالي. تسجيل الدفع يعني توثيق عملية تمت خارج النظام وإدخال مرجعها.</div>
+<div class="actions"><button class="action" id="accountsLogout" type="button">تسجيل الخروج</button><button class="action" id="accountsRefresh" type="button">تحديث البيانات</button></div>
+<section id="invoiceIntake">
+<h3>1. استلام فاتورة المورد</h3>
+<p class="hint">PDF أو تصوير بالكاميرا. يمكن استخراج نص عربي/إنجليزي عبر OCR إذا كانت أداة Tesseract مثبتة في Codespace؛ يجب مراجعة النتائج يدوياً.</p>
+<form id="invoiceForm">
+<label>ملف PDF</label><input id="invoiceFile" type="file" accept="application/pdf,.pdf">
+<label>أو تصوير الفاتورة</label><input id="invoiceCamera" type="file" accept="image/*" capture="environment">
+<div class="actions"><button class="action" id="runOcr" type="button">استخراج النص OCR</button></div>
+<label>نص OCR للمراجعة (ليس اعتماداً آلياً)</label><textarea id="ocrText" rows="5" style="min-height:110px" readonly></textarea>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>المورد</label><input id="invSupplier" required maxlength="160"></div>
+<div><label>رقم الفاتورة</label><input id="invNumber" required maxlength="80"></div>
+<div><label>رقم أمر الشراء PO</label><input id="invPO" required maxlength="80"></div>
+<div><label>العملة</label><select id="invCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>OMR</option><option>DZD</option></select></div>
+<div><label>تاريخ الفاتورة</label><input id="invDate" type="date" required></div>
+<div><label>تاريخ الاستحقاق</label><input id="invDue" type="date" required></div>
+<div><label>المبلغ قبل الضريبة</label><input id="invSubtotal" type="number" min="0" step="0.01" value="0"></div>
+<div><label>نسبة الضريبة %</label><input id="invTaxRate" type="number" min="0" step="0.01" value="0"></div>
+<div><label>قيمة الضريبة</label><input id="invTax" type="number" min="0" step="0.01" value="0"></div>
+<div><label>الإجمالي النهائي</label><input id="invTotal" type="number" min="0.01" step="0.01" required></div>
+</div>
+<div class="actions"><button class="action primary" type="submit">رفع الفاتورة</button></div>
+</form>
+<div id="invoiceStatus" class="status" role="status"></div>
+</section>
+<hr>
+<section id="procurementEvidence">
+<h3>2. بيانات أمر الشراء والاستلام للمطابقة الثلاثية</h3>
+<p class="small">إلى حين الربط المباشر بمستندات PO وGRN الأصلية، تسجل هذه البيانات هنا يدوياً من مستندات معتمدة. لا تعتبر مدخلاً تلقائياً من وكيل المشتريات.</p>
+<div id="managerEvidence" hidden>
+<h4>تسجيل بند PO</h4>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>رقم PO</label><input id="ePO"></div><div><label>رمز الصنف</label><input id="eCode"></div>
+<div><label>وصف الصنف</label><input id="eDesc"></div><div><label>الكمية المطلوبة</label><input id="eQty" type="number" min="0.001" step="0.001"></div>
+<div><label>سعر الوحدة</label><input id="ePrice" type="number" min="0" step="0.0001"></div><div><label>العملة</label><select id="eCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>DZD</option></select></div>
+</div><button class="action" id="savePO" type="button">حفظ بند PO</button>
+<h4>تسجيل استلام GRN</h4>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>رقم PO</label><input id="gPO"></div><div><label>رمز الصنف</label><input id="gCode"></div>
+<div><label>الكمية المستلمة</label><input id="gQty" type="number" min="0.001" step="0.001"></div>
+<div><label>رقم سند الاستلام GRN</label><input id="gRef"></div><div><label>تاريخ الاستلام</label><input id="gDate" type="date"></div>
+</div><button class="action" id="saveGRN" type="button">حفظ الاستلام</button>
+</div>
+<h4>بنود الفاتورة</h4>
+<label>اختر الفاتورة</label><select id="lineInvoice"></select>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>رمز الصنف كما في PO</label><input id="lineCode"></div><div><label>الوصف</label><input id="lineDesc"></div>
+<div><label>الكمية المفوترة</label><input id="lineQty" type="number" min="0.001" step="0.001"></div>
+<div><label>سعر الوحدة بالفاتورة</label><input id="linePrice" type="number" min="0" step="0.0001"></div>
+</div>
+<div class="actions"><button class="action" id="addInvoiceLine" type="button">إضافة بند للقائمة</button><button class="action primary" id="matchInvoice" type="button">حفظ البنود وتشغيل المطابقة 3-Way</button></div>
+<pre id="lineDrafts" class="small" style="white-space:pre-wrap"></pre>
+<div id="matchResult" class="status" role="status"></div>
+</section>
+<hr>
+<section>
+<h3>3. سجل الفواتير والمراجعة</h3>
+<label>تصفية برقم PO</label><input id="filterPO" placeholder="PO-0001">
+<div class="actions"><button class="action" id="refreshInvoices" type="button">تحديث سجل الفواتير</button></div>
+<div id="invoiceList" class="small"></div>
+</section>
+<section id="managerReview" hidden>
+<h3>4. الاعتماد وجدولة الدفع</h3>
+<p class="small">الاعتماد يتطلب نجاح المطابقة ومرجع اعتماد بشري. جدولة الدفع لا تنفّذ تحويلاً.</p>
+<label>الفاتورة المحددة</label><select id="reviewInvoice"></select>
+<label>ملاحظة المراجع</label><input id="reviewNote">
+<label>مرجع الاعتماد (محضر/موافقة داخلية)</label><input id="approvalRef">
+<div class="actions"><button class="action primary" id="approveInvoice" type="button">اعتماد الفاتورة</button><button class="action" id="rejectInvoice" type="button">رفض الفاتورة</button></div>
+<label>مبلغ الدفعة المجدولة</label><input id="payAmount" type="number" min="0.01" step="0.01">
+<label>تاريخ الدفع المخطط</label><input id="payDate" type="date">
+<button class="action" id="schedulePayment" type="button">جدولة المستحق</button>
+<label>مرجع الدفع الخارجي بعد تنفيذه</label><input id="paidRef">
+<button class="action" id="recordPayment" type="button">تسجيل الدفع المنفذ خارج النظام</button>
+<div id="reviewStatus" class="status"></div>
+</section>
+<section>
+<h3>5. التقارير المالية</h3>
+<div class="actions"><button class="action" id="loadReports" type="button">تحميل التقارير</button></div>
+<pre id="accountsReports" class="small" style="white-space:pre-wrap"></pre>
+</section>
+<section id="userAdmin" hidden>
+<h3>6. إدارة مستخدمي الحسابات</h3>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label>اسم المستخدم</label><input id="newUsername"></div><div><label>كلمة مرور (12 حرفاً على الأقل)</label><input id="newPassword" type="password"></div>
+<div><label>الصلاحية</label><select id="newRole"><option value="accounts_clerk">موظف حسابات — رفع ومطابقة</option><option value="accounts_manager">مدير حسابات — اعتماد وإدارة</option><option value="procurement_viewer">عرض فقط</option></select></div>
+</div><button class="action" id="createAccountsUser" type="button">إنشاء مستخدم</button><div id="userStatus" class="status"></div>
+</section>
+</div>
+</div></section></main>
 <footer>لا تُدخل Seeds أو مفاتيح خاصة بالوكلاء. رمز البوابة يُدخل مؤقتاً ولا يُحفظ. استخدم HTTPS أو رابط Codespaces الآمن، ولا تشارك الرمز.</footer>
 <script>
 const templates = [
@@ -96,24 +176,34 @@ document.getElementById("review").onclick=()=>{try{const v=parsed(document.getEl
 document.getElementById("clearResponse").onclick=()=>{document.getElementById("response").value="";document.getElementById("pretty").textContent="";document.getElementById("reviewStatus").textContent=""};
 load(selected);
 
-const invoiceForm=document.getElementById("invoiceForm");
-document.getElementById("clearInvoice").onclick=()=>{invoiceForm.reset();document.getElementById("invoiceStatus").textContent=""};
-invoiceForm.addEventListener("submit",async e=>{e.preventDefault();const status=document.getElementById("invoiceStatus");try{
-const token=document.getElementById("apiToken").value.trim();if(!token)throw Error("أدخل رمز الاتصال الموجود أعلى الصفحة أولاً.");
-const pdf=document.getElementById("invoiceFile").files[0],photo=document.getElementById("invoiceCamera").files[0],file=pdf||photo;if(!file)throw Error("اختر ملف PDF أو التقط صورة للفاتورة.");
-if(pdf&&photo)throw Error("اختر PDF أو صورة واحدة فقط.");
-const data=new FormData();data.append("file",file);data.append("supplier_name",document.getElementById("invSupplier").value);data.append("invoice_number",document.getElementById("invNumber").value);data.append("po_reference",document.getElementById("invPO").value);data.append("invoice_date",document.getElementById("invDate").value);data.append("due_date",document.getElementById("invDue").value);data.append("currency",document.getElementById("invCurrency").value);data.append("total_amount",document.getElementById("invTotal").value);
-status.textContent="جارٍ رفع الفاتورة وحفظ نسخة PDF…";status.className="status";
-const res=await fetch("/api/accounts/invoices",{method:"POST",headers:{"Authorization":"Bearer "+token},body:data});const result=await res.json();if(!res.ok)throw Error(result.detail||("HTTP "+res.status));
-status.textContent="تم رفع الفاتورة وحفظها بحالة: بانتظار مراجعة الحسابات. رقم السجل: "+result.invoice.invoice_id;invoiceForm.reset();await refreshInvoices();
-}catch(err){status.textContent="تعذر رفع الفاتورة: "+err.message;status.className="status bad"}});
-async function refreshInvoices(){const box=document.getElementById("invoiceList"),token=document.getElementById("apiToken").value.trim();if(!token){box.textContent="أدخل رمز الاتصال أولاً.";return}
-box.textContent="جارٍ تحميل السجل…";try{const q=document.getElementById("filterPO").value.trim();const res=await fetch("/api/accounts/invoices"+(q?"?po_reference="+encodeURIComponent(q):""),{headers:{"Authorization":"Bearer "+token}});const data=await res.json();if(!res.ok)throw Error(data.detail||"تعذر تحميل السجل");if(!data.invoices.length){box.textContent="لا توجد فواتير مسجلة.";return}
-const table=document.createElement("table");table.style.cssText="width:100%;border-collapse:collapse;margin-top:12px;text-align:right";
-const head=document.createElement("tr");["الفاتورة","المورد","أمر الشراء","التاريخ","الإجمالي","الحالة","الملف"].forEach(v=>{const th=document.createElement("th");th.textContent=v;th.style.cssText="padding:8px;border-bottom:1px solid var(--line)";head.appendChild(th)});table.appendChild(head);
-data.invoices.forEach(inv=>{const tr=document.createElement("tr");[inv.invoice_number,inv.supplier_name,inv.po_reference,inv.invoice_date,inv.total_amount+" "+inv.currency,inv.status].forEach(v=>{const td=document.createElement("td");td.textContent=v;td.style.cssText="padding:8px;border-bottom:1px solid var(--line)";tr.appendChild(td)});const td=document.createElement("td"),btn=document.createElement("button");btn.className="action";btn.textContent="تحميل PDF";btn.onclick=()=>downloadInvoice(inv.invoice_id,inv.invoice_number);td.appendChild(btn);tr.appendChild(td);table.appendChild(tr)});box.replaceChildren(table);
-}catch(err){box.textContent="خطأ: "+err.message}}
-async function downloadInvoice(id,name){const token=document.getElementById("apiToken").value.trim();try{const res=await fetch("/api/accounts/invoices/"+encodeURIComponent(id)+"/file",{headers:{"Authorization":"Bearer "+token}});if(!res.ok)throw Error("تعذر تنزيل الملف");const blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name+".pdf";a.click();URL.revokeObjectURL(url)}catch(e){document.getElementById("invoiceStatus").textContent=e.message}}
-document.getElementById("refreshInvoices").onclick=refreshInvoices;
 
+// Accounts workspace: cookie-based employee login, no shared procurement token required.
+let accountsUser=null, invoiceDraftLines=[];
+const $=id=>document.getElementById(id);
+async function accountRequest(path,options={}){const res=await fetch(path,{credentials:"same-origin",...options});let data={};try{data=await res.json()}catch{}if(!res.ok)throw Error(data.detail||("HTTP "+res.status));return data}
+async function initAccounts(){try{const s=await accountRequest("/api/accounts/bootstrap-status");$("accountsBootstrap").hidden=!s.bootstrap_required;$("accountsLogin").hidden=s.bootstrap_required;if(!s.session_configured)$("authStatus").textContent="يجب ضبط NOVA_ACCOUNTS_SESSION_SECRET في Codespaces Secrets." ;const m=await accountRequest("/api/accounts/me");accountsUser=m.user;showAccountsWorkspace();}catch(e){$("accountsAuth").hidden=false;$("accountsWorkspace").hidden=true;}}
+function showAccountsWorkspace(){$("accountsAuth").hidden=true;$("accountsWorkspace").hidden=false;$("accountsIdentity").textContent=accountsUser.username+" — "+accountsUser.role;$("managerEvidence").hidden=accountsUser.role!=="accounts_manager";$("managerReview").hidden=accountsUser.role!=="accounts_manager";$("userAdmin").hidden=accountsUser.role!=="accounts_manager";$("invoiceIntake").hidden=accountsUser.role==="procurement_viewer";$("procurementEvidence").hidden=accountsUser.role==="procurement_viewer";refreshInvoices();loadReports();}
+$("accountsBootstrap").addEventListener("submit",async e=>{e.preventDefault();try{const data=await accountRequest("/api/accounts/bootstrap",{method:"POST",headers:{"Content-Type":"application/json","X-Accounts-Bootstrap-Key":$("bootstrapKey").value},body:JSON.stringify({username:$("bootstrapUser").value,password:$("bootstrapPass").value})});$("authStatus").textContent=data.message;await initAccounts()}catch(e){$("authStatus").textContent=e.message}});
+$("accountsLogin").addEventListener("submit",async e=>{e.preventDefault();try{const data=await accountRequest("/api/accounts/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("loginUser").value,password:$("loginPass").value})});accountsUser=data.user;showAccountsWorkspace()}catch(e){$("authStatus").textContent=e.message}});
+$("accountsLogout").onclick=async()=>{try{await accountRequest("/api/accounts/logout",{method:"POST"});accountsUser=null;$("accountsAuth").hidden=false;$("accountsWorkspace").hidden=true;initAccounts()}catch(e){$("authStatus").textContent=e.message}};
+$("accountsRefresh").onclick=()=>{refreshInvoices();loadReports()};
+$("clearInvoice")?.addEventListener("click",()=>$("invoiceForm").reset());
+$("runOcr").onclick=async()=>{try{const file=$("invoiceFile").files[0]||$("invoiceCamera").files[0];if(!file)throw Error("اختر الملف أولاً");const form=new FormData();form.append("file",file);$("ocrText").value="جارٍ استخراج النص…";const d=await accountRequest("/api/accounts/ocr",{method:"POST",body:form});$("ocrText").value=d.text+"\n\n"+d.notice}catch(e){$("ocrText").value=e.message}};
+$("invoiceForm").addEventListener("submit",async e=>{e.preventDefault();try{const pdf=$("invoiceFile").files[0],photo=$("invoiceCamera").files[0],file=pdf||photo;if(!file||pdf&&photo)throw Error("اختر PDF أو صورة واحدة فقط");const form=new FormData();form.append("file",file);for(const [key,id] of [["supplier_name","invSupplier"],["invoice_number","invNumber"],["po_reference","invPO"],["invoice_date","invDate"],["due_date","invDue"],["currency","invCurrency"],["subtotal","invSubtotal"],["tax_rate","invTaxRate"],["tax_amount","invTax"],["total_amount","invTotal"]])form.append(key,$(id).value);$("invoiceStatus").textContent="جارٍ حفظ الفاتورة…";const d=await accountRequest("/api/accounts/invoices",{method:"POST",body:form});$("invoiceStatus").textContent="تم التسجيل: "+d.invoice.invoice_id+" — بانتظار المراجعة."; $("invoiceForm").reset();$("ocrText").value="";await refreshInvoices()}catch(e){$("invoiceStatus").textContent=e.message}});
+async function refreshInvoices(){try{const q=$("filterPO").value.trim();const d=await accountRequest("/api/accounts/invoices"+(q?"?po_reference="+encodeURIComponent(q):""));const box=$("invoiceList");box.replaceChildren();const lineSelect=$("lineInvoice"),reviewSelect=$("reviewInvoice");lineSelect.replaceChildren();reviewSelect.replaceChildren();d.invoices.forEach(inv=>{[lineSelect,reviewSelect].forEach(sel=>{const o=document.createElement("option");o.value=inv.invoice_id;o.textContent=inv.invoice_number+" — "+inv.supplier_name+" ("+inv.status+")";sel.appendChild(o)});const card=document.createElement("div");card.style.cssText="border-bottom:1px solid var(--line);padding:10px 0";const p=document.createElement("p");p.textContent=inv.invoice_number+" | "+inv.supplier_name+" | "+inv.po_reference+" | "+inv.total_amount+" "+inv.currency+" | "+inv.status;card.appendChild(p);const b=document.createElement("button");b.className="action";b.textContent="تحميل PDF";b.onclick=()=>downloadInvoice(inv.invoice_id,inv.invoice_number);card.appendChild(b);box.appendChild(card)});if(!d.invoices.length)box.textContent="لا توجد فواتير مسجلة."}catch(e){$("invoiceList").textContent=e.message}}
+async function downloadInvoice(id,name){try{const res=await fetch("/api/accounts/invoices/"+encodeURIComponent(id)+"/file",{credentials:"same-origin"});if(!res.ok)throw Error("تعذر تنزيل الملف");const blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name+".pdf";a.click();URL.revokeObjectURL(url)}catch(e){$("invoiceStatus").textContent=e.message}}
+$("refreshInvoices").onclick=refreshInvoices;
+function showDraftLines(){$("lineDrafts").textContent=JSON.stringify(invoiceDraftLines,null,2)}
+$("addInvoiceLine").onclick=()=>{const line={item_code:$("lineCode").value.trim(),description:$("lineDesc").value,quantity:Number($("lineQty").value),unit_price:Number($("linePrice").value)};if(!line.item_code||line.quantity<=0||line.unit_price<0){$("matchResult").textContent="تحقق من بيانات البند";return}invoiceDraftLines.push(line);showDraftLines();$("lineCode").value="";$("lineDesc").value="";$("lineQty").value="";$("linePrice").value=""};
+$("matchInvoice").onclick=async()=>{try{const id=$("lineInvoice").value;if(!id||!invoiceDraftLines.length)throw Error("اختر فاتورة وأضف بنودها");const d=await accountRequest("/api/accounts/invoices/"+id+"/lines",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({lines:invoiceDraftLines})});$("matchResult").textContent=(d.matched?"مطابقة ناجحة":"استثناءات تتطلب المراجعة")+": "+d.issues.join(" | ");invoiceDraftLines=[];showDraftLines();await refreshInvoices()}catch(e){$("matchResult").textContent=e.message}};
+$("savePO").onclick=async()=>{try{const body={po_reference:$("ePO").value,item_code:$("eCode").value,description:$("eDesc").value,quantity:Number($("eQty").value),unit_price:Number($("ePrice").value),currency:$("eCurrency").value};await accountRequest("/api/accounts/po-lines",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});$("matchResult").textContent="تم حفظ بند PO"}catch(e){$("matchResult").textContent=e.message}};
+$("saveGRN").onclick=async()=>{try{const body={po_reference:$("gPO").value,item_code:$("gCode").value,received_quantity:Number($("gQty").value),grn_reference:$("gRef").value,received_date:$("gDate").value};await accountRequest("/api/accounts/grn-lines",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});$("matchResult").textContent="تم حفظ سند الاستلام GRN"}catch(e){$("matchResult").textContent=e.message}};
+$("approveInvoice").onclick=()=>reviewAction("approve");$("rejectInvoice").onclick=()=>reviewAction("reject");
+async function reviewAction(action){try{const id=$("reviewInvoice").value;if(!id)throw Error("اختر فاتورة");const body={action,note:$("reviewNote").value,reference:$("approvalRef").value};const d=await accountRequest("/api/accounts/invoices/"+id+"/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});$("reviewStatus").textContent="الحالة الجديدة: "+d.invoice.status;await refreshInvoices()}catch(e){$("reviewStatus").textContent=e.message}}
+$("schedulePayment").onclick=async()=>{try{const id=$("reviewInvoice").value;const d=await accountRequest("/api/accounts/invoices/"+id+"/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({amount:Number($("payAmount").value),due_date:$("payDate").value})});$("reviewStatus").textContent="تمت الجدولة فقط: "+d.amount+" "+d.currency+" — لا يوجد تحويل مالي.";await loadReports();await refreshInvoices()}catch(e){$("reviewStatus").textContent=e.message}};
+$("recordPayment").onclick=async()=>{try{const id=$("reviewInvoice").value;const d=await accountRequest("/api/accounts/invoices/"+id+"/record-payment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({payment_reference:$("paidRef").value})});$("reviewStatus").textContent="تم توثيق الدفع الخارجي: "+d.invoice.status;await loadReports();await refreshInvoices()}catch(e){$("reviewStatus").textContent=e.message}};
+async function loadReports(){try{const d=await accountRequest("/api/accounts/reports");$("accountsReports").textContent=JSON.stringify(d,null,2)}catch(e){$("accountsReports").textContent=e.message}}
+$("loadReports").onclick=loadReports;
+$("createAccountsUser").onclick=async()=>{try{const d=await accountRequest("/api/accounts/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("newUsername").value,password:$("newPassword").value,role:$("newRole").value})});$("userStatus").textContent="تم إنشاء المستخدم: "+d.user.username}catch(e){$("userStatus").textContent=e.message}};
+initAccounts();
 </script></body></html>
