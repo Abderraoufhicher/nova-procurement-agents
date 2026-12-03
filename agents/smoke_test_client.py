@@ -13,6 +13,8 @@ from agents.procurement_protocol import (
     NegotiationPlanResponse,
     PurchaseOrderDraftRequest,
     PurchaseOrderDraftResponse,
+    QuotationAnalysisRequest,
+    QuotationAnalysisResponse,
     SupplierResearchRequest,
     RFQPreparationRequest,
     RFQPreparationResponse,
@@ -46,6 +48,31 @@ async def send_smoke_test(ctx: Context):
             specification="Test request only; do not contact suppliers.",
             delivery_location="Test location",
             required_quantity=1.0,
+        ),
+    )
+    await ctx.send(
+        MANAGER_ADDRESS,
+        QuotationAnalysisRequest(
+            request_id="NOVA-QUOTE-SMOKE-TEST-001",
+            quantity=10.0,
+            quotations=[
+                {
+                    "supplier_name": "Test Supplier A",
+                    "unit_price": 12.0,
+                    "currency": "AED",
+                    "delivery_days": 10,
+                    "payment_terms": "30 days",
+                    "quotation_reference": "TEST-Q-A",
+                },
+                {
+                    "supplier_name": "Test Supplier B",
+                    "unit_price": 11.0,
+                    "currency": "AED",
+                    "delivery_days": 14,
+                    "payment_terms": "Advance payment",
+                    "quotation_reference": "TEST-Q-B",
+                },
+            ],
         ),
     )
     await ctx.send(
@@ -157,6 +184,14 @@ async def receive_rfq_smoke_test_result(
     ctx.logger.info(f"Request ID: {msg.request_id}")
     ctx.logger.info(f"Status: {msg.status}")
     ctx.logger.info(f"Draft subject: {msg.subject}")
+
+
+@smoke_test_client.on_message(model=QuotationAnalysisResponse)
+async def receive_quotation_smoke_test_result(
+    ctx: Context, sender: str, msg: QuotationAnalysisResponse
+):
+    ctx.logger.info(f"Quotation smoke test status: {msg.status}")
+    ctx.logger.info(f"Ranked quotations returned: {len(msg.ranked_quotations)}")
 
 
 @smoke_test_client.on_message(model=NegotiationPlanResponse)
