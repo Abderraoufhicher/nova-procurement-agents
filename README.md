@@ -42,6 +42,7 @@ agents/
   procurement_protocol.py
   procurement_rules.py
   supplier_research.py
+  quotation_analysis.py
   smoke_test_client.py
 docs/
   AGENTS.md
