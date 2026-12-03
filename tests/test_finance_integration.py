@@ -139,7 +139,7 @@ class FinanceIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "بعد تسجيل أي استلام"):
             finance_integration.revise_purchase_order("PO-2026-100", [
                 {"item_code":"BAR-01","quantity":12,"unit_price":105}
-            ], "PO-REV-02", "manager")
+            ], "PO-REV-02", "manager", "Attempted change after receipt")
 
     def test_approved_po_cannot_be_mutated_through_legacy_upsert(self):
         self.create_supplier_and_po()
@@ -185,7 +185,7 @@ class FinanceIntegrationTests(unittest.TestCase):
         pr_reference = self.create_approved_pr("PO-DISC-01")
         finance_integration.import_purchase_order(
             po_reference="PO-DISC-01", supplier_id=supplier["supplier_id"], currency="AED",
-            approval_reference="APP-DISC-01", actor="manager", pr_reference=pr_reference, po_date="2026-12-01",
+            approval_reference="APP-DISC-01", actor="manager", pr_reference=pr_reference, po_date="2026-12-01", tax_rate=5,
             lines=[{"item_code":"X","quantity":10,"unit_price":100,"discount_rate":10,"tax_rate":5}],
         )
         invoice = accounts.save_invoice(content=b"%PDF-1.4\\ntest",content_type="application/pdf",
