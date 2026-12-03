@@ -82,7 +82,17 @@ README.md
 
 Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
-## Accounts & Finance invoice workflow\n\n- Accounts staff can upload a supplier invoice as PDF or capture one image from a phone (JPG/PNG/WEBP); image uploads are converted to PDF on the server.\n- Required invoice metadata includes supplier, invoice number, PO reference, invoice date, due date, currency and total amount. Duplicate supplier + invoice-number pairs are rejected.\n- Every new invoice enters `pending_review`. The register can be filtered by PO reference and the stored PDF can be downloaded.\n- Invoice files and the SQLite register are stored in the Codespace under `data/accounts/` by default (override with `NOVA_ACCOUNTS_DATA_DIR` and `NOVA_ACCOUNTS_DB_PATH`). This is workspace-local storage, not durable cloud storage or a backup; protect and back it up before business use.\n- OCR is optional and requires Tesseract in Codespaces. PO and GRN evidence is currently entered manually by a manager; direct agent synchronization and durable cloud storage remain future work. The application never executes payments.\n\n## Safety and limitations
+## Accounts & Finance
+
+- Individual employee login with Accounts Clerk, Accounts Manager and read-only Procurement Viewer roles.
+- Upload supplier invoices as PDF or capture phone photos, including iPhone HEIC/HEIF; images are converted into PDF. Duplicate supplier/invoice numbers are rejected.
+- Optional Arabic/English OCR extracts up to five pages when Tesseract and language packs are installed in Codespaces. OCR output is a draft for manual verification.
+- Three-way matching compares supplier and currency on the approved PO header, invoice lines against PO lines and GRN received quantities, unit prices, and invoice subtotal/VAT/total arithmetic.
+- Manager-only approval/rejection, installment scheduling, external payment reference recording, audit history and reports by currency/supplier.
+- PO headers/lines and GRN receipts are currently entered manually by an Accounts Manager from approved source documents. Direct synchronization with procurement/inventory agents, durable cloud storage, malware scanning and tax-jurisdiction configuration remain future work.
+- No bank transfers or payments are executed by NOVA.
+
+## Safety and limitations
 
 - Supplier search is public-web lead discovery, not supplier verification. Validate legal identity, product specifications, MTC/certificates, stock, contact details and delivery independently.
 - The bridge is intended to be served from the same private Codespaces origin as the UI. Keep the forwarded port private and use HTTPS.
