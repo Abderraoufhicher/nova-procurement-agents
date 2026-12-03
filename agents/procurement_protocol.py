@@ -3,7 +3,6 @@ from uagents import Model
 
 class SupplierCandidate(Model):
     """A supplier record. Populate only with verified source information."""
-
     company_name: str
     country: str
     website: str
@@ -12,8 +11,6 @@ class SupplierCandidate(Model):
 
 
 class SupplierResearchRequest(Model):
-    """A request routed from the manager to the supplier research agent."""
-
     request_id: str
     material: str
     specification: str
@@ -22,8 +19,6 @@ class SupplierResearchRequest(Model):
 
 
 class SupplierResearchResponse(Model):
-    """Research result or an explicit status explaining why it is unavailable."""
-
     request_id: str
     status: str
     summary: str
@@ -37,3 +32,27 @@ class QuotationLine(Model):
     delivery_days: int
     payment_terms: str
     quotation_reference: str
+
+
+class QuotationAnalysisRequest(Model):
+    request_id: str
+    quantity: float
+    quotations: list[QuotationLine]
+
+
+class RankedQuotation(Model):
+    supplier_name: str
+    currency: str
+    unit_price: float
+    quantity: float
+    total_price: float
+    delivery_days: int
+    payment_terms: str
+    quotation_reference: str
+
+
+class QuotationAnalysisResponse(Model):
+    request_id: str
+    status: str
+    summary: str
+    ranked_quotations: list[RankedQuotation]
