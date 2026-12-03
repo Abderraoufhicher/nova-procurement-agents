@@ -74,6 +74,28 @@ class ApiBridgeTests(unittest.TestCase):
         self.assertEqual(invalid.status_code, 422)
 
 
+    def test_rfq_team_endpoint_requires_valid_payload_before_dispatch(self):
+        response = self.client.post(
+            "/api/rfq-team/start",
+            json={"rfq_id": "RFQ-1", "request_number": "PR-1", "items": []},
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_legacy_supplier_research_and_rfq_specialist_routes_are_disabled(self):
+        supplier = self.client.post(
+            "/api/tasks/supplier",
+            json={"request_id": "REQ-1"},
+            headers=self.headers(),
+        )
+        rfq = self.client.post(
+            "/api/tasks/rfq",
+            json={"request_id": "REQ-1"},
+            headers=self.headers(),
+        )
+        self.assertEqual(supplier.status_code, 404)
+        self.assertEqual(rfq.status_code, 404)
+
     def test_accounts_endpoints_require_individual_staff_session(self):
         response = self.client.get("/api/accounts/invoices")
         self.assertEqual(response.status_code, 401)
