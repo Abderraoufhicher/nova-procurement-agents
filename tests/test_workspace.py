@@ -44,6 +44,15 @@ class WorkspaceTests(unittest.TestCase):
             with self.subTest(model=model):
                 self.assertIn(f"@procurement_manager.on_query(model={model}", manager)
 
+    def test_supplier_search_leads_are_marked_unverified_and_sourced(self):
+        protocol = (ROOT / "agents" / "procurement_protocol.py").read_text()
+        supplier = (ROOT / "agents" / "supplier_research.py").read_text()
+        self.assertIn('verification_status: str = "unverified"', protocol)
+        self.assertIn('source_url: str = ""', protocol)
+        self.assertIn('"unverified_search_lead"', supplier)
+        self.assertIn('"retrieved_at"', supplier)
+        self.assertIn("No supplier was invented", supplier)
+
     def test_purchase_order_query_is_hard_blocked_from_release(self):
         manager = (ROOT / "agents" / "procurement_manager.py").read_text()
         self.assertIn("response.approval_required = True", manager)
