@@ -23,9 +23,9 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 | RFQ team start API | Authenticated bridge endpoint that starts the six-agent lifecycle using NOVA RFQ/request IDs |
 | Legacy supplier discovery and RFQ drafting | Excluded from the active roster and removed from public bridge task routes |
 | Accounts & Finance workspace | Existing separate invoice intake, matching and approval workspace; not an AI-agent role |
-| API bridge | Bearer authentication, constant-time token comparison, request limits, rate limiting and bounded manager timeout |
+| API bridge | Bearer authentication, constant-time token comparison, request limits, rate limiting, bounded manager timeout and JWT-authenticated event publishing to NOVA Platform |
 | Audit log | SQLite metadata-only API trail |
-| Configuration checker | Validates six unique agent seeds, six registered addresses and bridge token without printing secrets |
+| Configuration checker | Validates six unique agent seeds, six registered addresses, bridge token, platform HTTPS URL and JWT format without printing secrets |
 | CI | Installs dependencies, imports the bridge, compiles Python and runs unit tests |
 
 ## Repository structure
@@ -64,17 +64,40 @@ requirements.txt
 README.md
 ```
 
-## Browser-only deployment
+## NOVA Platform integration (JWT)
 
-1. Open this repository in GitHub Codespaces.
-2. Add all private seeds, Agentverse addresses and `NOVA_BRIDGE_API_TOKEN` as Codespaces secrets.
-3. Install requirements inside the Codespace, then run `python scripts/check_env.py`.
-4. Register the six approved agents in Agentverse using **Connect → Mailbox** and set their addresses for the Manager.
-5. Start the full team and authenticated bridge:
+The agent bridge sends signed-in agent results back to the FastAPI platform:
+
+- `NOVA_API_URL=https://nova-api-xpv0.onrender.com`
+- `NOVA_API_TOKEN` is a **JWT access token issued by NOVA Platform** (not the bridge token). The JWT user must have an active membership in a procurement company.
+- The bridge posts events to `POST /agents/events` with `Authorization: Bearer <NOVA_API_TOKEN>`.
+- The platform exposes `GET /procurement/companies` for the smoke test to confirm the JWT user's company access.
+- RFQ team start messages carry `company_id` and the original `purchase_request_id`, so persisted events remain traceable to the source request and RFQ.
+- Supported persisted event types include request/agent status, received quotations, quotation analysis, PO drafts, purchase orders, negotiation, follow-up, inventory and demand forecast.
+- Event keys are unique per company. Repeated delivery of the same event is idempotent; reusing a key with different content is rejected.
+
+The JWT currently follows NOVA Platform's normal access-token expiry (60 minutes by default). Obtain a fresh token through the platform login when it expires and update the Codespaces secret. For longer operational windows, the platform administrator may set `ACCESS_TOKEN_EXPIRE_MINUTES=1440` in Render (the platform enforces a 24-hour maximum). Do not use an employee password or JWT in source code or commit it.
+
+## Run and verify
+
+1. Open this repository in GitHub Codespaces. Copy `.env.example` to `.env` only if using a local Codespace environment file; `.env` is ignored by Git. In a Codespace, prefer Codespaces Secrets for all seeds and tokens.
+2. Set all six unique agent seeds, six Agentverse mailbox addresses, `NOVA_BRIDGE_API_TOKEN`, `NOVA_API_URL`, `NOVA_API_TOKEN`, the Accounts workspace secrets and `NOVA_SMOKE_TEST_SEED`. The `NOVA_BRIDGE_API_TOKEN` authenticates browser-to-agent requests; `NOVA_API_TOKEN` authenticates agent-to-platform requests. They are different credentials.
+3. Install requirements and validate configuration:
+   ```bash
+   pip install -r requirements.txt
+   python scripts/check_env.py
+   ```
+4. Register the six approved agents in Agentverse using **Connect → Mailbox** and configure their real addresses in the environment.
+5. Start all six agents and the authenticated bridge:
    ```bash
    python -m agents.run_procurement_team
    ```
-6. Open forwarded port 8080 and enter the bridge token in the page's password field.
+6. In a second Codespaces terminal, verify the platform JWT, active company membership, `/agents/events` persistence and the six-agent message routes:
+   ```bash
+   python -m agents.smoke_test_client
+   ```
+   The smoke test writes one clearly labelled `NOVA-AGENT-SMOKE-TEST` event to the first company accessible to the JWT user. It does not contact suppliers or release a PO.
+7. Open forwarded port 8080 and enter `NOVA_BRIDGE_API_TOKEN` in the browser workspace's password field.
 
 The six-agent roster and lifecycle are in [docs/SIX_AGENT_WORKFLOW.md](docs/SIX_AGENT_WORKFLOW.md). Detailed setup notes are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
 

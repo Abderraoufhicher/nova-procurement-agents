@@ -10,6 +10,8 @@ import subprocess
 import sys
 import time
 
+from dotenv import load_dotenv
+
 TEAM = [
     "agents.quotation_analysis",
     "agents.negotiation_agent",
@@ -21,6 +23,10 @@ TEAM = [
 
 
 def main() -> int:
+    load_dotenv()
+    check = subprocess.run([sys.executable, 'scripts/check_env.py'], check=False)
+    if check.returncode:
+        return check.returncode
     env = os.environ.copy()
     processes: list[subprocess.Popen] = []
     try:

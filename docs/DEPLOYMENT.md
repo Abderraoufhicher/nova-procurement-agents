@@ -8,8 +8,11 @@ Run the Python environment inside GitHub Codespaces from the browser. No softwar
 
 In GitHub, open repository **Settings → Secrets and variables → Codespaces**. Add these as Codespaces secrets (never commit them):
 
-- All ten private seeds listed in `.env.example`: one unique seed for each of the nine agents plus the smoke-test client.
-- `NOVA_BRIDGE_API_TOKEN`: a random secret of at least 32 characters.
+- Six unique agent seeds listed in `.env.example`, plus the separate smoke-test client seed.
+- `NOVA_BRIDGE_API_TOKEN`: a random secret of at least 32 characters for browser-to-agent authentication.
+- `NOVA_API_URL=https://nova-api-xpv0.onrender.com`.
+- `NOVA_API_TOKEN`: a JWT access token issued by NOVA Platform login for a user with active procurement-company membership. It is separate from `NOVA_BRIDGE_API_TOKEN` and is used for `POST /agents/events`.
+- The JWT expires after 60 minutes by default; refresh it and update the Codespaces secret when it expires. The platform supports `ACCESS_TOKEN_EXPIRE_MINUTES=1440` for a 24-hour maximum.
 - `NOVA_ACCOUNTS_SESSION_SECRET`: an independent random secret of at least 32 characters used to sign staff sessions.
 - `NOVA_ACCOUNTS_BOOTSTRAP_KEY`: a one-time random key of at least 24 characters for creating the first Accounts Manager. Rotate it after bootstrap; the endpoint refuses any second bootstrap.
 
@@ -69,7 +72,9 @@ Register the Manager with **Connect → Mailbox** and set its address in NOVA_PR
 uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
 ```
 
-For a preconfigured local environment, agents/run_procurement_team.py can start the six processes and bridge together. Do not run it while individual agent processes are already active.
+For a preconfigured local environment, `python -m agents.run_procurement_team` loads `.env`, validates the environment and starts the six processes and bridge together. Do not run it while individual agent processes are already active.
+
+In a second terminal, run `python -m agents.smoke_test_client`. It verifies JWT access to `GET /procurement/companies`, writes one labelled `NOVA-AGENT-SMOKE-TEST` event to `POST /agents/events`, then sends non-commercial test messages to the six agents. It does not contact suppliers or issue a PO.
 
 
 ## 4. Configure Accounts & Finance

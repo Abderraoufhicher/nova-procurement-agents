@@ -5,10 +5,13 @@ The workspace and API are served from the same origin.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import hmac
 import json
 import os
 import sqlite3
+import requests
 import time
 from collections import defaultdict, deque
 from typing import Any
@@ -37,6 +40,8 @@ from agents.procurement_protocol import (
 )
 
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
+NOVA_API_URL = os.getenv("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").strip().rstrip("/")
+NOVA_API_TOKEN = os.getenv("NOVA_API_TOKEN", "").strip()
 API_TOKEN = os.getenv("NOVA_BRIDGE_API_TOKEN", "").strip()
 QUERY_TIMEOUT = int(os.getenv("NOVA_BRIDGE_QUERY_TIMEOUT", "75"))
 MAX_BODY_BYTES = 32_768
@@ -88,6 +93,61 @@ def require_configuration() -> None:
         raise HTTPException(status_code=503, detail="Procurement Manager address is not configured.")
 
 
+def _post_platform_event(event: dict[str, Any]) -> bool:
+    """Post one idempotent event to NOVA Platform using its JWT bearer token."""
+    if not NOVA_API_URL or not NOVA_API_TOKEN or NOVA_API_TOKEN.count(".") != 2:
+        return False
+    try:
+        response = requests.post(
+            NOVA_API_URL + "/agents/events",
+            json=event,
+            headers={"Authorization": "Bearer " + NOVA_API_TOKEN},
+            timeout=(5, 15),
+        )
+        response.raise_for_status()
+        return True
+    except requests.RequestException:
+        return False
+
+
+async def publish_agent_event(
+    *,
+    company_id: str,
+    request_id: str,
+    rfq_id: str | None,
+    event_type: str,
+    source_agent: str,
+    payload: dict[str, Any],
+) -> bool:
+    """Publish agent output without blocking uAgents' async request loop."""
+    if not company_id.strip() or not NOVA_API_URL or not NOVA_API_TOKEN:
+        return False
+    fingerprint_source = json.dumps(
+        {
+            "company_id": company_id,
+            "request_id": request_id,
+            "rfq_id": rfq_id,
+            "event_type": event_type,
+            "source_agent": source_agent,
+            "payload": payload,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    fingerprint = hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()[:32]
+    event = {
+        "company_id": company_id,
+        "event_key": "{}:{}:{}:{}".format(source_agent, event_type, request_id, fingerprint),
+        "event_type": event_type,
+        "request_id": request_id,
+        "rfq_id": rfq_id,
+        "source_agent": source_agent,
+        "payload": payload,
+    }
+    return await asyncio.to_thread(_post_platform_event, event)
+
+
 async def authenticate(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -136,6 +196,17 @@ async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) 
         try:
             result = json.loads(envelope.decode_payload())
             record_api_event(task="rfq_team_start", request_id=message.rfq_id, client_ip=request.client.host if request.client else "unknown", outcome="completed", http_status=200, elapsed_ms=int((time.monotonic() - started) * 1000))
+            if message.company_id and message.purchase_request_id:
+                published = await publish_agent_event(
+                    company_id=message.company_id,
+                    request_id=message.purchase_request_id,
+                    rfq_id=message.rfq_id,
+                    event_type="request_status",
+                    source_agent="procurement_manager",
+                    payload={"request_number": message.request_number, "team_result": result},
+                )
+                if not published:
+                    record_api_event(task="platform_event", request_id=message.rfq_id, client_ip=request.client.host if request.client else "unknown", outcome="platform_event_not_confirmed", http_status=502, elapsed_ms=int((time.monotonic() - started) * 1000))
             return result
         except Exception as exc:
             raise HTTPException(status_code=502, detail="Manager returned an unreadable team status.") from exc
@@ -199,6 +270,26 @@ async def submit_task(
         try:
             result = json.loads(envelope.decode_payload())
             audit("completed", 200)
+            company_id = str(payload.get("company_id", "")).strip()
+            if company_id:
+                event_map = {
+                    "quotes": ("quotation_received", "quotation_analysis"),
+                    "negotiation": ("negotiation_plan", "negotiation"),
+                    "po": ("purchase_order_draft", "purchase_orders"),
+                    "followup": ("follow_up_update", "supplier_follow_up"),
+                    "inventory": ("inventory_update", "inventory_demand_forecasting"),
+                    "forecast": ("demand_forecast", "inventory_demand_forecasting"),
+                }
+                event_type, source_agent = event_map[task]
+                event_payload = {"agent_input": payload, "agent_result": result}
+                await publish_agent_event(
+                    company_id=company_id,
+                    request_id=message.request_id,
+                    rfq_id=str(payload.get("rfq_id") or "") or None,
+                    event_type=event_type,
+                    source_agent=source_agent,
+                    payload=event_payload,
+                )
             return result
         except Exception as exc:
             audit("unreadable_manager_response", 502)
