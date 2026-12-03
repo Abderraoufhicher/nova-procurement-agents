@@ -74,6 +74,21 @@ class ApiBridgeTests(unittest.TestCase):
         self.assertEqual(invalid.status_code, 422)
 
 
+    def test_accounts_endpoints_require_individual_staff_session(self):
+        response = self.client.get("/api/accounts/invoices")
+        self.assertEqual(response.status_code, 401)
+
+    def test_accounts_clerk_cannot_approve_or_register_po(self):
+        clerk = accounts.add_user("test-clerk", "another-long-test-password", "accounts_clerk")
+        cookie = accounts.create_session(clerk)
+        response = self.client.post(
+            "/api/accounts/po-header",
+            headers={"Cookie": "nova_accounts_session=" + cookie},
+            json={"po_reference":"PO-X","supplier_name":"Supplier",
+                  "currency":"AED","approved_reference":"PO-APP"},
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_invoice_upload_allows_pdf_larger_than_json_payload_limit(self):
         from agents import accounts
         with tempfile.TemporaryDirectory() as folder:
