@@ -195,3 +195,22 @@ class DemandForecastResponse(Model):
     suggested_replenishment: float
     unit: str
     explanation: str
+
+
+class RFQAgentTaskState(Model):
+    agent_key: str
+    status: str
+    detail: str
+
+
+class RFQTeamStartRequest(Model):
+    rfq_id: str
+    request_number: str
+    items: list[str]
+    supplier_names: list[str]
+
+
+class RFQTeamStartResponse(Model):
+    rfq_id: str
+    status: str
+    agents: list[RFQAgentTaskState]

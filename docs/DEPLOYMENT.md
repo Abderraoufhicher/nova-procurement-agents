@@ -41,37 +41,35 @@ python scripts/check_env.py
 
 It prints only missing variable names and never reveals secret values.
 
-## 3. Register the nine agents
+## 3. Register the six active agents
 
-Start each specialist in its own Codespaces terminal using the command below. For each one:
-
-1. Read its printed Agent Inspector URL and address.
-2. Open the Inspector URL.
-3. In Agentverse, choose **Connect → Mailbox** and complete registration.
-4. Copy the resulting `agent1q...` address into the corresponding manager address secret.
+Register the five specialists first, each in its own terminal. For each process, copy its Agent Inspector address and complete **Connect → Mailbox** in Agentverse. Put each registered address in its corresponding environment variable.
 
 Commands:
 
 ```bash
-python -m agents.supplier_research
 python -m agents.quotation_analysis
-python -m agents.rfq_agent
 python -m agents.negotiation_agent
 python -m agents.purchase_order_agent
 python -m agents.follow_up_agent
-python -m agents.inventory_agent
-python -m agents.demand_forecast_agent
+python -m agents.inventory_demand_agent
 ```
 
-After all eight specialist addresses are configured, start the manager:
+The last process is the single combined Inventory & Demand Forecasting agent. Do not start the removed supplier_research, rfq_agent, inventory_agent or demand_forecast_agent modules.
+
+After the five specialist addresses are configured, start the Procurement Manager:
 
 ```bash
 python -m agents.procurement_manager
 ```
 
-Connect the Manager's Inspector using **Connect → Mailbox**. Copy its address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` and restart specialists if their manager address was changed.
+Register the Manager with **Connect → Mailbox** and set its address in NOVA_PROCUREMENT_MANAGER_ADDRESS. Keep all six processes running. The authenticated bridge is started with:
 
-Each running process must remain active to handle messages. Mailbox can queue messages while an agent is offline, but it cannot execute code while the Codespace process is stopped.
+```bash
+uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
+```
+
+For a preconfigured local environment, agents/run_procurement_team.py can start the six processes and bridge together. Do not run it while individual agent processes are already active.
 
 
 ## 4. Configure Accounts & Finance
@@ -108,7 +106,7 @@ The bridge applies bearer authentication, constant-time token comparison, reques
 
 The Supplier Research agent uses the no-key `ddgs` public search package. It returns source links and retrieval timestamps. Search hits are explicitly marked `unverified_search_lead`; company identity, location, product compliance, MTC, stock, business contacts and delivery must be independently checked before onboarding a supplier. Search results are not endorsements or verified supplier records.
 
-Set `NOVA_SUPPLIER_SEARCH_ENABLED=false` to disable public discovery.
+Supplier discovery is managed manually in NOVA's supplier directory; no supplier research agent or public discovery switch is used.
 
 ## 7. Purchase-order safety
 

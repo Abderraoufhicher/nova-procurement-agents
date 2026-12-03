@@ -33,8 +33,7 @@ from agents.procurement_protocol import (
     NegotiationPlanRequest,
     PurchaseOrderDraftRequest,
     QuotationAnalysisRequest,
-    RFQPreparationRequest,
-    SupplierResearchRequest,
+    RFQTeamStartRequest,
 )
 
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
@@ -45,10 +44,10 @@ MAX_UPLOAD_REQUEST_BYTES = MAX_INVOICE_BYTES + 256_000
 RATE_LIMIT = int(os.getenv("NOVA_BRIDGE_RATE_LIMIT", "30"))
 RATE_WINDOW_SECONDS = 60
 
+# Public bridge for the six-agent procurement team only.
+# Supplier discovery and standalone RFQ drafting agents are intentionally excluded.
 TASK_MODELS = {
-    "supplier": SupplierResearchRequest,
     "quotes": QuotationAnalysisRequest,
-    "rfq": RFQPreparationRequest,
     "negotiation": NegotiationPlanRequest,
     "po": PurchaseOrderDraftRequest,
     "followup": FollowUpUpdateRequest,
@@ -107,6 +106,44 @@ async def authenticate(
         raise HTTPException(status_code=429, detail="Rate limit exceeded.")
     bucket.append(now)
     return credentials.credentials
+
+
+
+@app.post("/api/rfq-team/start")
+async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large.")
+    try:
+        data = json.loads(raw)
+        message = RFQTeamStartRequest.model_validate(data)
+        if not message.rfq_id.strip() or not message.request_number.strip() or not message.items:
+            raise ValueError("rfq_id, request_number and at least one item are required")
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Invalid RFQ team payload.") from exc
+    started = time.monotonic()
+    try:
+        envelope = await send_sync_message(
+            destination=MANAGER_ADDRESS,
+            message=message,
+            sender=generate_user_address(),
+            timeout=QUERY_TIMEOUT,
+        )
+    except Exception as exc:
+        record_api_event(task="rfq_team_start", request_id=message.rfq_id, client_ip=request.client.host if request.client else "unknown", outcome="manager_unreachable", http_status=502, elapsed_ms=int((time.monotonic() - started) * 1000))
+        raise HTTPException(status_code=502, detail="Could not reach Procurement Manager.") from exc
+    if isinstance(envelope, Envelope):
+        try:
+            result = json.loads(envelope.decode_payload())
+            record_api_event(task="rfq_team_start", request_id=message.rfq_id, client_ip=request.client.host if request.client else "unknown", outcome="completed", http_status=200, elapsed_ms=int((time.monotonic() - started) * 1000))
+            return result
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail="Manager returned an unreadable team status.") from exc
+    if envelope is None:
+        raise HTTPException(status_code=504, detail="Procurement Manager response timed out.")
+    if isinstance(envelope, MsgStatus):
+        raise HTTPException(status_code=502, detail="Manager message delivery failed.")
+    raise HTTPException(status_code=502, detail="Manager returned an unsupported response.")
 
 
 @app.get("/health")
