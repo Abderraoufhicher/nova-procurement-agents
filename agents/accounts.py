@@ -322,7 +322,9 @@ def upsert_po_header(*, po_reference, supplier_name, currency, approved_referenc
     if not po_reference.strip() or not supplier_name.strip() or not currency.strip() or not approved_reference.strip():
         raise ValueError("رقم PO والمورد والعملة ومرجع اعتماد أمر الشراء مطلوبة.")
     with _connect() as db:
-        db.execute("""INSERT INTO po_headers VALUES (?,?,?,?,?,?)
+        db.execute("""INSERT INTO po_headers
+          (po_reference,supplier_name,currency,approved_reference,updated_by,updated_at)
+          VALUES (?,?,?,?,?,?)
           ON CONFLICT(po_reference) DO UPDATE SET supplier_name=excluded.supplier_name,
           currency=excluded.currency,approved_reference=excluded.approved_reference,
           updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
