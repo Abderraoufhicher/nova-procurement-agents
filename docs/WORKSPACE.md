@@ -32,3 +32,8 @@ Public web search results are discovery leads, not verified suppliers. Each resu
 ## Current limitations
 
 A successful GitHub Actions run is not a live Agentverse test. The user must configure private seeds, register each agent's mailbox, supply agent addresses and run the Codespace processes. Durable audit logs, user accounts/roles, database-backed procurement history and a formal approval workflow are not yet implemented.
+
+
+## Audit trail
+
+The API bridge writes metadata-only events to `data/nova_audit.sqlite3` by default (or `NOVA_AUDIT_DB_PATH`). It records timestamp, task, request ID, client IP, outcome, HTTP status and elapsed time. It does not store request payloads, bridge tokens, agent seeds or supplier quotations. The `data/` directory is excluded from Git. Codespaces storage is not a production backup; export/backup and access controls are still required before operational use.
