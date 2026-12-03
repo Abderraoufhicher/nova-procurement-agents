@@ -36,7 +36,7 @@ Public search results are unverified leads, not supplier approvals. Verify compa
 
 ## Production status
 
-This implementation has no user accounts, role-based access, durable cloud audit storage, encrypted database, or formal multi-approver workflow. Keep it private and supervised; it is not production-ready.
+The Accounts module now has individual staff accounts and role checks, but the system still lacks durable cloud audit storage, database encryption at rest, malware scanning, formal multi-approver workflows and direct PO/GRN synchronization. Keep it private and supervised; it is not production-ready.
 
 
 ## Accounts invoice handling
