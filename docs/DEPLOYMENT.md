@@ -1,37 +1,41 @@
 # Browser-only deployment guide
 
-## Accounts and cost controls
+## Cost and installation constraints
 
-Use GitHub Codespaces and Fetch.ai Agentverse only within their currently available free allowances. Check the account's remaining quota before starting or leaving a workspace running. Do not activate paid billing, paid APIs or paid hosting without explicit approval.
+Use GitHub Codespaces and Fetch.ai Agentverse mailbox features only within their currently available free allowances. Check the remaining quota before starting or leaving a Codespace running. Do not enable paid billing, paid APIs or paid hosting without explicit approval.
+
+No software needs to be installed on the user's computer. The Python environment and commands run inside the browser-opened Codespace.
 
 ## Required configuration
 
-The example file `.env.example` documents the variable names. Set actual values only in the deployment platform's secret/environment-variable settings:
+The `.env.example` file documents variable names. Set real values as Codespaces secrets/environment variables or in a private, untracked `.env` file inside the Codespace:
 
 - `NOVA_PROCUREMENT_MANAGER_SEED`
 - `NOVA_SUPPLIER_RESEARCH_SEED`
-- `NOVA_SUPPLIER_RESEARCH_ADDRESS` (manager)
-- `NOVA_PROCUREMENT_MANAGER_ADDRESS` (supplier agent)
+- `NOVA_SUPPLIER_RESEARCH_ADDRESS` (used by Manager)
+- `NOVA_PROCUREMENT_MANAGER_ADDRESS` (used by Supplier Research)
 
-Generate separate, strong private seed phrases for each agent using the platform's secure identity workflow. Never use the example placeholders. Never commit real values.
+Use a separate private seed for each agent. Never use the example placeholders, commit real seeds, or paste them into chat.
 
-## Deploy order
+## Browser workflow
 
-1. Open the repository in GitHub Codespaces using the browser.
-2. Create a Python virtual environment in Codespaces and install dependencies from `requirements.txt`.
-3. Configure the Supplier Research agent's seed and manager address in its deployment settings.
-4. Deploy Supplier Research in Agentverse and record its public agent address.
-5. Configure the Manager's seed and Supplier Research address.
-6. Deploy Procurement Manager and record its address.
-7. Update Supplier Research's manager address with the Manager address if its deployment settings require a redeploy.
-8. Send a test request using the agent's supported Agentverse test interface. Confirm the response is `research_provider_not_configured` until a real provider is integrated.
+1. Open this repository in GitHub Codespaces from the browser.
+2. In the Codespaces terminal, create a Python virtual environment and install dependencies from `requirements.txt`. This installs only inside the cloud Codespace, not on the user's device.
+3. Set the two seed variables securely.
+4. Start the Supplier Research agent first with `python -m agents.supplier_research`.
+5. Open the Agent Inspector URL printed in the Codespaces terminal. In Agentverse, connect this agent using **Connect → Mailbox** and finish the mailbox setup.
+6. Copy its `agent1q...` address into `NOVA_SUPPLIER_RESEARCH_ADDRESS` for the Manager.
+7. Start the Procurement Manager with `python -m agents.procurement_manager`.
+8. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
+9. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for Supplier Research, then restart Supplier Research so the address is loaded.
+10. Send a test `SupplierResearchRequest` through a compatible test client. The expected current result is `research_provider_not_configured`, not a list of invented suppliers.
 
-Agentverse UI labels and deployment steps may change; follow the currently displayed Agentverse instructions. Do not assume that a local `127.0.0.1` endpoint is reachable from a hosted agent.
+The two agents use `mailbox=True`, so they do not require a public `127.0.0.1` endpoint. Agentverse mailbox queues messages while an agent is offline, but the Codespace process must be running to handle them.
 
 ## Validation
 
-GitHub Actions runs Python compilation and the standard-library unit tests on pushes and pull requests. Review the workflow result before deploying.
+GitHub Actions runs Python compilation and standard-library unit tests on pushes and pull requests. Review the workflow result before proceeding.
 
 ## Current functional boundary
 
-The current Supplier Research agent deliberately does not claim to search the live web. A verified supplier research provider must be selected and integrated before supplier discovery is treated as complete.
+The Supplier Research agent currently acknowledges requests but has no live supplier search provider. Do not treat its response as completed market research. A verified supplier-data/search provider and source-capture process must be integrated before sourcing work is considered complete.
