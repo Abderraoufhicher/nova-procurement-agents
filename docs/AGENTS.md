@@ -27,10 +27,11 @@ Build a modular procurement assistant that supports sourcing, RFQs, quotation ev
 
 ## Implemented foundation
 
-- Shared uAgents message models for supplier research.
-- Procurement Manager routing and response relay.
+- Shared uAgents message models for supplier research and quotation analysis.
+- Procurement Manager routing and response relay for both specialist agents.
 - Supplier Research request handler with safe explicit response when no live provider is configured.
-- Pure-Python quotation comparison rules with mixed-currency rejection.
+- Quotation Analysis agent with same-currency and same-quantity validation, transparent price/lead-time ranking, and separate display of payment terms.
+- Pure-Python quotation comparison rules with mixed-currency, mixed-quantity and non-finite-value rejection.
 - Purchase-order approval validation requiring an approver and audit reference.
 - Dependency-free unit tests and GitHub Actions validation workflow.
 
