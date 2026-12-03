@@ -20,6 +20,7 @@ procurement_manager = Agent(
     name="nova_procurement_manager",
     seed=MANAGER_SEED,
     port=int(os.getenv("NOVA_MANAGER_PORT", "8001")),
+    mailbox=True,
 )
 
 
@@ -61,7 +62,32 @@ async def route_supplier_research(
         )
         return
 
-    ctx.storage.set(f"requester:{msg.request_id}", sender)
+    if not msg.request_id.strip() or not msg.material.strip() or msg.required_quantity <= 0:
+        await ctx.send(
+            sender,
+            SupplierResearchResponse(
+                request_id=msg.request_id or "invalid",
+                status="invalid_request",
+                summary="Request ID, material and a positive required quantity are mandatory.",
+                suppliers=[],
+            ),
+        )
+        return
+
+    key = f"requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            SupplierResearchResponse(
+                request_id=msg.request_id,
+                status="duplicate_request_id",
+                summary="This request ID is already being processed. Submit a unique request ID.",
+                suppliers=[],
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
     await ctx.send(SUPPLIER_RESEARCH_ADDRESS, msg)
     ctx.logger.info(f"Forwarded supplier research request {msg.request_id}")
 
