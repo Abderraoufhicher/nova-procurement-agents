@@ -103,48 +103,46 @@ def list_suppliers(active_only=True):
 
 
 def import_purchase_order(*, po_reference, supplier_id, currency, approval_reference,
-                          lines, actor, source="manual"):
+                          lines, actor, source="manual", pr_reference=""):
     po_reference = _clean(po_reference, "رقم أمر الشراء", 80)
     currency = _clean(currency, "العملة", 3).upper()
     approval_reference = _clean(approval_reference, "مرجع اعتماد PO", 120)
+    if not re.fullmatch(r"[A-Z]{3}", currency): raise ValueError("رمز العملة غير صالح.")
     if not isinstance(lines, list) or not lines or len(lines) > 200:
         raise ValueError("يجب إدخال 1 إلى 200 بند في أمر الشراء.")
-    supplier = get_supplier(supplier_id)
-    normalized = []
-    seen = set()
+    normalized, seen = [], set()
     for line in lines:
         code = _clean(line.get("item_code"), "رمز الصنف", 80)
-        if code.casefold() in seen:
-            raise ValueError("رمز الصنف مكرر داخل أمر الشراء.")
+        if code.casefold() in seen: raise ValueError("رمز الصنف مكرر داخل أمر الشراء.")
         seen.add(code.casefold())
         qty, price = float(line.get("quantity", 0)), float(line.get("unit_price", -1))
-        if qty <= 0 or price < 0:
-            raise ValueError("كمية وسعر بند أمر الشراء غير صالحين.")
-        normalized.append((code, str(line.get("description", ""))[:300], qty, price))
+        if qty <= 0 or price < 0: raise ValueError("كمية وسعر بند أمر الشراء غير صالحين.")
+        normalized.append((code, str(line.get("description", ""))[:300], qty, price,
+                           str(line.get("unit", ""))[:30], str(line.get("specification", ""))[:300]))
     with accounts._connect() as db:
         _init(db)
-        existing = db.execute("SELECT supplier_id FROM finance_po_meta WHERE po_reference=?", (po_reference,)).fetchone()
-        if existing and existing["supplier_id"] != supplier_id:
-            raise ValueError("لا يمكن تغيير المورد لأمر شراء مسجل.")
-    accounts.upsert_po_header(po_reference=po_reference,
-        supplier_name=supplier["legal_name"], currency=currency,
-        approved_reference=approval_reference, actor=actor)
-    for code, description, qty, price in normalized:
-        accounts.upsert_po_line(po_reference=po_reference, item_code=code,
-            description=description, quantity=qty, unit_price=price,
-            currency=currency, actor=actor)
-    with accounts._connect() as db:
-        _init(db)
-        db.execute("""INSERT INTO finance_po_meta
-            (po_reference,supplier_id,status,source,approved_by,approved_at)
-            VALUES (?,?,'approved',?,?,?)
-            ON CONFLICT(po_reference) DO UPDATE SET source=excluded.source,
-            approved_by=excluded.approved_by,approved_at=excluded.approved_at""",
-            (po_reference,supplier_id,source,actor,_now()))
-        db.execute("UPDATE po_headers SET supplier_id=? WHERE po_reference=?",
-                   (supplier_id,po_reference))
+        supplier = db.execute("SELECT * FROM suppliers WHERE supplier_id=? AND active=1", (supplier_id,)).fetchone()
+        if not supplier: raise ValueError("المورد غير موجود أو غير نشط.")
+        existing = db.execute("SELECT supplier_id FROM finance_po_meta WHERE lower(po_reference)=lower(?)", (po_reference,)).fetchone()
+        if existing and existing["supplier_id"] != supplier_id: raise ValueError("لا يمكن تغيير المورد لأمر شراء مسجل.")
+        if existing: raise ValueError("أمر الشراء مسجل بالفعل؛ لا يمكن استبدال بياناته بعد الاعتماد.")
+        if pr_reference:
+            pr = db.execute("SELECT status,po_reference FROM purchase_requests WHERE request_id=?", (pr_reference.strip(),)).fetchone()
+            if not pr or pr["status"] not in ("approved", "converted_to_po"):
+                raise ValueError("يجب ربط PO بطلب شراء موجود ومعتمد.")
+            if pr["status"] == "converted_to_po" and pr["po_reference"] != po_reference:
+                raise ValueError("رقم PO لا يطابق رقم الأمر المرتبط بطلب الشراء.")
+        db.execute("INSERT INTO po_headers (po_reference,supplier_name,currency,approved_reference,updated_by,updated_at,supplier_id) VALUES (?,?,?,?,?,?,?)",
+                   (po_reference,supplier["legal_name"],currency,approval_reference,actor,_now(),supplier_id))
+        for code, desc, qty, price, unit, specification in normalized:
+            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency) VALUES (?,?,?,?,?,?,?)",
+                       ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,currency))
+        db.execute("INSERT INTO finance_po_meta (po_reference,supplier_id,status,source,approved_by,approved_at) VALUES (?,?,'approved',?,?,?)",
+                   (po_reference,supplier_id,source,actor,_now()))
+        db.execute("CREATE TABLE IF NOT EXISTS purchase_order_events (event_id TEXT PRIMARY KEY, po_reference TEXT NOT NULL, event TEXT NOT NULL, actor TEXT NOT NULL, note TEXT NOT NULL, reference TEXT NOT NULL, created_at TEXT NOT NULL)")
+        db.execute("INSERT INTO purchase_order_events VALUES (?,?,?,?,?,?,?)",
+                   ("POEVT-"+uuid.uuid4().hex[:12],po_reference,"registered",actor,"Approved PO imported atomically",approval_reference,_now()))
     return get_purchase_order(po_reference)
-
 
 def get_purchase_order(po_reference):
     with accounts._connect() as db:
