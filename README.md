@@ -14,16 +14,13 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 
 | Component | Current status |
 |---|---|
-| Procurement Manager | Routes eight specialist request types; native message handlers and synchronous query handlers |
-| Supplier Research | Optional no-key DDGS public search; results carry source URL/time and are explicitly unverified |
+| Procurement Manager | Coordinates the six-agent procurement team and routes specialist requests |
 | Quotation Analysis | Compares normalized quotations by comparable total price and delivery time |
-| RFQ | Prepares RFQ drafts and checklists; does not email suppliers |
 | Negotiation | Prepares counteroffer drafts; does not contact suppliers |
 | Purchase Order | Draft only; Manager forces `approval_required=true` and `release_allowed=false` |
 | Follow-up | Tracks PO updates and overdue promised dates |
-| Inventory | Reorder review alerts and suggested quantities |
-| Demand Forecast | Transparent moving-average and reorder-point baseline |
-| Browser workspace | Eight procurement workflow forms plus Accounts & Finance invoice intake, JSON validation, bearer-authenticated submission and response review |
+| Inventory & Demand Forecasting | Stock/reorder review and transparent moving-average demand forecast in one agent |
+| Browser workspace | Six specialist workflow forms plus Accounts & Finance invoice intake, JSON validation, bearer-authenticated submission and response review |
 | Accounts & Finance | Individual staff login and roles, PDF/photo upload (including iPhone HEIC/HEIF), optional Arabic/English OCR, invoice/PO/GRN three-way matching, approval workflow, installment schedule, external payment recording and financial reports |
 | API bridge | Same-origin FastAPI app, bearer auth, constant-time token comparison, request limits, rate limit and bounded manager timeout |
 | Audit log | SQLite metadata-only API trail plus invoice and purchase-request event histories |
@@ -42,14 +39,11 @@ agents/
   procurement_manager.py
   procurement_protocol.py
   procurement_rules.py
-  supplier_research.py
   quotation_analysis.py
-  rfq_agent.py
   negotiation_agent.py
   purchase_order_agent.py
   follow_up_agent.py
   inventory_agent.py
-  demand_forecast_agent.py
   smoke_test_client.py
 scripts/
   check_env.py
@@ -74,10 +68,10 @@ README.md
 ## Browser-only deployment
 
 1. Open this repository in GitHub Codespaces.
-2. Add all private seeds, Agentverse addresses and `NOVA_BRIDGE_API_TOKEN` as Codespaces secrets.
+2. Add the six private agent seeds, their Agentverse addresses and `NOVA_BRIDGE_API_TOKEN` as Codespaces secrets.
 3. Install requirements inside the Codespace, then run `python scripts/check_env.py`.
-4. Start each specialist, register it in Agentverse using **Connect → Mailbox**, and set its address for the Manager.
-5. Start the Manager and then the bridge:
+4. Start the five specialist processes (Inventory & Demand Forecasting is one combined agent), register each in Agentverse using **Connect → Mailbox**, and set its address for the Manager.
+5. Start the Procurement Manager and then the bridge:
    ```bash
    uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
    ```
@@ -97,7 +91,6 @@ Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 
 ## Safety and limitations
 
-- Supplier search is public-web lead discovery, not supplier verification. Validate legal identity, product specifications, MTC/certificates, stock, contact details and delivery independently.
 - The bridge is intended to be served from the same private Codespaces origin as the UI. Keep the forwarded port private and use HTTPS.
 - The SQLite audit trail stores metadata only and is local to the Codespace; it is not a production backup.
 - Purchase orders remain drafts. There is no automated PO release, payment or supplier commitment.
@@ -106,7 +99,7 @@ Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 
 ## Current delivery state
 
-The source code for the nine agents, browser workspace, authenticated bridge, supplier lead discovery adapter, environment checker and metadata audit log is committed. The project still needs private Codespaces secrets, mailbox registration, running processes and a real end-to-end smoke test before operational use. Durable business records, user roles and a formal multi-person approval workflow remain future production work. Not production-ready.
+The source code for the six-agent procurement team, browser workspace, authenticated bridge, environment checker and metadata audit log is committed. The project still needs private Codespaces secrets, mailbox registration, running processes and a real end-to-end smoke test before operational use. Durable business records, user roles and a formal multi-person approval workflow remain future production work. Not production-ready.
 
 
 ## Phase 4 — Admin workspace and Excel
