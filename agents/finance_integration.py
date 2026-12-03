@@ -210,11 +210,11 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         head = db.execute("SELECT * FROM po_headers WHERE lower(po_reference)=lower(?)", (po_reference,)).fetchone()
         meta = db.execute("SELECT * FROM finance_po_meta WHERE lower(po_reference)=lower(?)", (po_reference,)).fetchone()
         if not head or not meta: raise KeyError(po_reference)
-        if meta["status"] not in ("approved","issued"): raise ValueError("حالة PO لا تسمح بالتعديل.")
         if db.execute("SELECT 1 FROM grn_lines WHERE lower(po_reference)=lower(?) LIMIT 1",(po_reference,)).fetchone():
             raise ValueError("لا يمكن تعديل PO بعد تسجيل أي استلام GRN؛ استخدم إجراء تغيير منفصل موثق.")
         if db.execute("SELECT 1 FROM invoices WHERE lower(po_reference)=lower(?) LIMIT 1",(po_reference,)).fetchone():
             raise ValueError("لا يمكن تعديل PO بعد تسجيل فاتورة مرتبطة به؛ يجب معالجة الفاتورة أولاً.")
+        if meta["status"] not in ("approved","issued"): raise ValueError("حالة PO لا تسمح بالتعديل.")
         old_lines = [dict(x) for x in db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?)",(po_reference,)).fetchall()]
         snapshot = json.dumps({"header":dict(head),"meta":dict(meta),"lines":old_lines},ensure_ascii=False,default=str)
         next_revision = int(meta["revision_no"] or 1) + 1
