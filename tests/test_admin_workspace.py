@@ -53,6 +53,10 @@ class AdminWorkspaceTests(unittest.TestCase):
             "description": "ASTM A36",
         }, "buyer")
         self.assertEqual(req["status"], "submitted")
+        with self.assertRaisesRegex(ValueError, "اعتماد طلب الشراء"):
+            admin_workspace.review_purchase_request(req["request_id"], "convert", "buyer-manager",
+                                                     po_reference="PO-NOT-APPROVED")
+        self.assertEqual(len(admin_workspace.purchase_request_history(req["request_id"])), 1)
         reviewed = admin_workspace.review_purchase_request(req["request_id"], "review", "buyer-manager")
         self.assertEqual(reviewed["status"], "under_review")
         approved = admin_workspace.review_purchase_request(req["request_id"], "approve", "buyer-manager")
@@ -60,6 +64,8 @@ class AdminWorkspaceTests(unittest.TestCase):
         converted = admin_workspace.review_purchase_request(req["request_id"], "convert", "buyer-manager",
                                                              po_reference="PO-ADMIN-01")
         self.assertEqual(converted["status"], "converted_to_po")
+        history = admin_workspace.purchase_request_history(req["request_id"])
+        self.assertEqual([x["action"] for x in history], ["submitted", "review", "approve", "convert"])
 
     def test_end_to_end_request_po_invoice_three_way_match_and_payment(self):
         req = admin_workspace.create_purchase_request({
