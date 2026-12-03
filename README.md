@@ -50,6 +50,7 @@ agents/
   follow_up_agent.py
   inventory_agent.py
   demand_forecast_agent.py
+  run_procurement_team.py
   smoke_test_client.py
 scripts/
   check_env.py
@@ -83,7 +84,7 @@ README.md
    ```
 6. Open forwarded port 8080 and enter the bridge token in the page's password field.
 
-Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
+The six-agent roster and lifecycle are in [docs/SIX_AGENT_WORKFLOW.md](docs/SIX_AGENT_WORKFLOW.md). Detailed setup notes are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Accounts & Finance
 
@@ -106,7 +107,7 @@ Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 
 ## Current delivery state
 
-The source code for the nine agents, browser workspace, authenticated bridge, supplier lead discovery adapter, environment checker and metadata audit log is committed. The project still needs private Codespaces secrets, mailbox registration, running processes and a real end-to-end smoke test before operational use. Durable business records, user roles and a formal multi-person approval workflow remain future production work. Not production-ready.
+The approved NOVA operating model is documented in [docs/SIX_AGENT_WORKFLOW.md](docs/SIX_AGENT_WORKFLOW.md). It contains six active procurement agents only. Supplier Research and RFQ Management are excluded; Inventory and Demand Forecasting are combined into one agent. The runtime still requires private seeds, Agentverse mailbox registration, a running bridge and a successful end-to-end smoke test before operational use.
 
 
 ## Phase 4 — Admin workspace and Excel
