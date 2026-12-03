@@ -1,4 +1,4 @@
-# NOVA browser and agent deployment
+# NOVA Procurement Agent Deployment
 
 ## Cost and installation constraints
 
@@ -6,17 +6,16 @@ Run the Python environment inside GitHub Codespaces from the browser. No softwar
 
 ## 1. Prepare private secrets
 
-In GitHub, open repository **Settings → Secrets and variables → Codespaces**. Add these as Codespaces secrets (never commit them):
+In GitHub, open repository Settings → Secrets and variables → Codespaces. Add these as Codespaces secrets (never commit them):
+- Six unique agent seeds: Procurement Manager, Quotation Analysis, Negotiation, Purchase Orders, Supplier Follow-up and Inventory & Demand Forecasting.
+- Six Agentverse addresses: manager plus the five specialist processes.
+- NOVA_BRIDGE_API_TOKEN: random secret of at least 32 characters.
+- NOVA_ACCOUNTS_SESSION_SECRET: independent random secret of at least 32 characters.
+- NOVA_ACCOUNTS_BOOTSTRAP_KEY: one-time random key of at least 24 characters for creating the first Accounts Manager. Rotate after bootstrap.
 
-- All ten private seeds listed in `.env.example`: one unique seed for each of the nine agents plus the smoke-test client.
-- `NOVA_BRIDGE_API_TOKEN`: a random secret of at least 32 characters.
-- `NOVA_ACCOUNTS_SESSION_SECRET`: an independent random secret of at least 32 characters used to sign staff sessions.
-- `NOVA_ACCOUNTS_BOOTSTRAP_KEY`: a one-time random key of at least 24 characters for creating the first Accounts Manager. Rotate it after bootstrap; the endpoint refuses any second bootstrap.
-
-Generate a token inside the Codespace with `python -c "import secrets; print(secrets.token_urlsafe(48))"`, then add that value as a Codespaces secret. Do not commit it or paste it into chat.
-- Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and all eight specialist address variables after the corresponding agents have been started and their addresses copied from their Inspector logs.
-
-Do not reuse old seeds from earlier commits. Since earlier source history contained hard-coded seed phrases, treat any such phrase that was ever used as compromised and generate a new seed. Keep the repository Private before storing operational configuration or business data.
+Generate a token inside the Codespace with python -c "import secrets; print(secrets.token_urlsafe(48))", then add that value as a Codespaces secret. Do not commit it or paste it into chat.
+Set NOVA_PROCUREMENT_MANAGER_ADDRESS, NOVA_QUOTATION_ANALYSIS_ADDRESS, NOVA_NEGOTIATION_AGENT_ADDRESS, NOVA_PURCHASE_ORDER_ADDRESS, NOVA_FOLLOW_UP_AGENT_ADDRESS and NOVA_INVENTORY_AGENT_ADDRESS after registration.
+Do not reuse old seeds from earlier commits. Any seed phrase ever used in source history must be treated as compromised and rotated. Keep the repository private before storing operational configuration or business data.
 
 ## 2. Start a Codespace
 
@@ -29,54 +28,54 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-On Windows PowerShell inside a Codespace, activate with `.venv\\Scripts\\Activate.ps1`; the hosted Codespace itself is normally Linux.
+On Windows PowerShell inside a Codespace, activate with .venv\Scripts\Activate.ps1; the hosted Codespace itself is normally Linux.
 
-Add the secrets as environment variables in the Codespace terminal session or configure them through Codespaces secrets. Do not paste secret values into chat or repository files.
-
-Before starting the agents, run the secret-safe configuration check after all variables are configured:
+Configure the secrets as environment variables in the Codespace, then run:
 
 ```bash
 python scripts/check_env.py
 ```
 
-It prints only missing variable names and never reveals secret values.
+The checker prints missing variable names only; it never reveals secret values.
 
-## 3. Register the nine agents
+## 3. Register the six-agent team
 
-Start each specialist in its own Codespaces terminal using the command below. For each one:
-
-1. Read its printed Agent Inspector URL and address.
-2. Open the Inspector URL.
-3. In Agentverse, choose **Connect → Mailbox** and complete registration.
-4. Copy the resulting `agent1q...` address into the corresponding manager address secret.
-
-Commands:
+Start each specialist in its own Codespaces terminal:
 
 ```bash
-python -m agents.supplier_research
 python -m agents.quotation_analysis
-python -m agents.rfq_agent
 python -m agents.negotiation_agent
 python -m agents.purchase_order_agent
 python -m agents.follow_up_agent
 python -m agents.inventory_agent
-python -m agents.demand_forecast_agent
 ```
 
-After all eight specialist addresses are configured, start the manager:
+For each process, open its Agent Inspector URL, choose Connect → Mailbox in Agentverse, complete registration and copy its agent1q... address into the matching Codespaces secret.
+The Inventory & Demand Forecasting role is one combined process and one Agentverse address; it handles both stock and forecast message types.
+
+Then start the Procurement Manager:
 
 ```bash
 python -m agents.procurement_manager
 ```
 
-Connect the Manager's Inspector using **Connect → Mailbox**. Copy its address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` and restart specialists if their manager address was changed.
+Connect the Manager's Inspector using Connect → Mailbox. Copy its address into NOVA_PROCUREMENT_MANAGER_ADDRESS and restart specialist processes if their manager address changed.
+Each process must remain active to handle messages. Mailbox can queue messages while an agent is offline, but cannot execute code while the Codespace process is stopped.
 
-Each running process must remain active to handle messages. Mailbox can queue messages while an agent is offline, but it cannot execute code while the Codespace process is stopped.
+## 4. Start the authenticated browser console
 
+Set NOVA_PROCUREMENT_MANAGER_ADDRESS and NOVA_BRIDGE_API_TOKEN in the bridge terminal environment, then run:
 
-## 4. Configure Accounts & Finance
+```bash
+uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
+```
 
-Add `NOVA_ACCOUNTS_SESSION_SECRET` and `NOVA_ACCOUNTS_BOOTSTRAP_KEY` as Codespaces secrets. Install the OCR runtime inside the Codespace (not on the user's device):
+Open the Codespaces Ports panel and open port 8080 in the browser. Enter the bridge token into the password field. It remains in page memory only and is sent in the Authorization header; it is not saved to browser storage.
+The bridge applies bearer authentication, constant-time token comparison, request-size limits, per-IP rate limiting, typed message validation and bounded query timeouts. Keep the forwarded port private and use HTTPS.
+
+## 5. Configure Accounts & Finance
+
+Add NOVA_ACCOUNTS_SESSION_SECRET and NOVA_ACCOUNTS_BOOTSTRAP_KEY as Codespaces secrets. Install OCR runtime inside the Codespace if required:
 
 ```bash
 sudo apt-get update
@@ -84,38 +83,14 @@ sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
 pip install -r requirements.txt
 ```
 
-Open Accounts & Finance over the HTTPS forwarded port. On first use, enter the one-time bootstrap key and create the first Accounts Manager account. Rotate the bootstrap key to a fresh random value after bootstrap; the bootstrap endpoint will refuse to run once a user exists. The Manager can create staff accounts with Accounts Clerk, Accounts Manager, or read-only Procurement Viewer roles. Passwords must be at least 12 characters. Sessions use signed HttpOnly, Secure, SameSite=Strict cookies and expire after eight hours.
+Open Accounts & Finance over the HTTPS forwarded port. On first use, enter the one-time bootstrap key and create the first Accounts Manager. Rotate the bootstrap key after bootstrap. The Manager can create staff accounts with Accounts Clerk, Accounts Manager or read-only Procurement Viewer roles.
+OCR output is a draft; staff must verify every extracted value against the source invoice. Accounts staff manually register approved PO headers, PO lines and GRN quantities before three-way matching. Only an Accounts Manager can approve/reject invoices, schedule installments and record an external payment reference. NOVA does not execute bank transfers.
 
-OCR extracts up to five pages in Arabic and English when Tesseract and its language packs are installed. OCR text is a draft; staff must verify every extracted value against the source invoice.
+## 6. External supplier communications
 
-For three-way reconciliation, an Accounts Manager registers the approved PO header, PO lines and GRN quantities from source documents. Accounts staff enter invoice lines and run the match. Checks include supplier, currency, item code, PO quantity, received quantity, unit price and VAT/total arithmetic. Evidence entry is manual; direct synchronization with procurement and inventory agents is not yet active.
+Outlook Microsoft Graph and WhatsApp Business Cloud API are configured in NOVA Platform, not in this agent repository. Keep all credentials in the backend secret environment. Microsoft Graph requires the correct Entra application permissions/admin consent and sender mailbox. WhatsApp requires a Meta Business Cloud API number and an approved outbound RFQ template. Do not mark either channel active until a real controlled send test succeeds.
 
-Only an Accounts Manager can approve/reject invoices, schedule installments and record an external payment reference. Recording payment is a ledger action only; no bank transfer is initiated.
+## 7. Validation and limitations
 
-## 5. Start the authenticated browser console
-
-Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and `NOVA_BRIDGE_API_TOKEN` in the bridge terminal environment, then run:
-
-```bash
-uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
-```
-
-Open the Codespaces **Ports** panel and open port 8080 in the browser. The bridge serves both the static workspace and the API from the same origin. In the page, enter the bridge token into the password field and select **إرسال إلى الوكيل**. The token is held only in page memory and sent in the Authorization header; it is not saved to browser storage.
-
-The bridge applies bearer authentication, constant-time token comparison, request-size limits, basic per-IP rate limiting, typed message validation and bounded query timeouts. Keep the forwarded port private to the owner. Use HTTPS. Do not publish this port or share the token.
-
-## 6. Supplier discovery
-
-The Supplier Research agent uses the no-key `ddgs` public search package. It returns source links and retrieval timestamps. Search hits are explicitly marked `unverified_search_lead`; company identity, location, product compliance, MTC, stock, business contacts and delivery must be independently checked before onboarding a supplier. Search results are not endorsements or verified supplier records.
-
-Set `NOVA_SUPPLIER_SEARCH_ENABLED=false` to disable public discovery.
-
-## 7. Purchase-order safety
-
-The Purchase Order workflow creates drafts only. The Manager forcibly sets `approval_required=true` and `release_allowed=false` on every PO response. No supplier email, PO release, payment or financial commitment is sent by this system.
-
-## 8. Validation and limitations
-
-GitHub Actions compiles the Python sources and runs unit tests. These checks do not prove that Agentverse mailbox registration, network reachability, all agent processes, or the live search provider work in the user's Codespace. Run the smoke-test client after setting its own seed and connecting it to Agentverse.
-
-The current repository is not production-ready: durable cloud storage/backups, malware scanning, tax jurisdiction configuration, direct PO/GRN synchronization, formal multi-person approval and live end-to-end deployment checks remain to be completed.
+GitHub Actions compiles Python sources and runs unit tests. These checks do not prove that Agentverse mailbox registration, network reachability, agent processes or the live Codespace work. Run the authenticated team-start smoke test after configuration.
+The agent bridge is not a replacement for NOVA Platform's durable procurement records. NOVA Platform remains the system of record for requests, suppliers, RFQs, quotations, awards, POs and communications.
