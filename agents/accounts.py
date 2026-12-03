@@ -387,12 +387,15 @@ def set_invoice_lines(invoice_id, lines, actor):
     if not lines or len(lines) > 100:
         raise ValueError("أدخل من 1 إلى 100 بند.")
     normalized=[]
+    seen_codes=set()
     for line in lines:
         code=str(line.get("item_code","")).strip()
         desc=str(line.get("description","")).strip()
         qty=float(line.get("quantity",0)); price=float(line.get("unit_price",0))
         if not code or qty <= 0 or price < 0:
             raise ValueError("كل بند يحتاج رمز صنف وكمية موجبة وسعر غير سالب.")
+        if code.casefold() in seen_codes: raise ValueError("رمز الصنف مكرر داخل الفاتورة؛ اجمع كمياته في بند واحد.")
+        seen_codes.add(code.casefold())
         normalized.append((code,desc,qty,price,qty*price))
     with _connect() as db:
         db.execute("DELETE FROM invoice_lines WHERE invoice_id=?", (invoice_id,))
