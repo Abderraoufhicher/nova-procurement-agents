@@ -72,6 +72,8 @@ class WorkspaceTests(unittest.TestCase):
         for name in module.ADDRESS_VARIABLES:
             values[name] = "agent1" + name.lower().replace("_", "")
         values["NOVA_BRIDGE_API_TOKEN"] = "x" * 40
+        values["NOVA_ACCOUNTS_SESSION_SECRET"] = "s" * 48
+        values["NOVA_ACCOUNTS_BOOTSTRAP_KEY"] = "b" * 32
         self.assertEqual(module.validate_environment(values), [])
         values[module.SEED_VARIABLES[1]] = values[module.SEED_VARIABLES[0]]
         self.assertTrue(any("must be unique" in error for error in module.validate_environment(values)))
