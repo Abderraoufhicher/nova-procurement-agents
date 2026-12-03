@@ -1,3 +1,4 @@
+import math
 import os
 from datetime import datetime, timezone
 
@@ -65,7 +66,8 @@ async def route_supplier_research(
         )
         return
 
-    if not msg.request_id.strip() or not msg.material.strip() or msg.required_quantity <= 0:
+    if not msg.request_id.strip() or not msg.material.strip() or not math.isfinite(msg.required_quantity)
+        or msg.required_quantity <= 0:
         await ctx.send(
             sender,
             SupplierResearchResponse(
@@ -135,6 +137,7 @@ async def route_rfq_preparation(
         not msg.request_id.strip()
         or not msg.material.strip()
         or not msg.specification.strip()
+        or not math.isfinite(msg.quantity)
         or msg.quantity <= 0
         or not msg.unit.strip()
         or not msg.delivery_location.strip()
