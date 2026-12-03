@@ -20,6 +20,7 @@ from uagents_core.envelope import Envelope
 from uagents_core.types import MsgStatus
 from uagents.query import query
 
+from agents.audit_log import record_api_event
 from agents.procurement_protocol import (
     DemandForecastRequest,
     FollowUpUpdateRequest,
@@ -118,6 +119,16 @@ async def submit_task(
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid task payload: {exc}") from exc
 
+    started = time.monotonic()
+    client_ip = request.client.host if request.client else "unknown"
+
+    def audit(outcome: str, http_status: int) -> None:
+        record_api_event(
+            task=task, request_id=message.request_id, client_ip=client_ip,
+            outcome=outcome, http_status=http_status,
+            elapsed_ms=int((time.monotonic() - started) * 1000),
+        )
+
     try:
         envelope = await query(
             destination=MANAGER_ADDRESS,
@@ -125,17 +136,24 @@ async def submit_task(
             timeout=QUERY_TIMEOUT,
         )
     except Exception as exc:
+        audit("manager_unreachable", 502)
         raise HTTPException(status_code=502, detail="Could not reach Procurement Manager.") from exc
 
     if isinstance(envelope, Envelope):
         try:
-            return json.loads(envelope.decode_payload())
+            result = json.loads(envelope.decode_payload())
+            audit("completed", 200)
+            return result
         except Exception as exc:
+            audit("unreadable_manager_response", 502)
             raise HTTPException(status_code=502, detail="Manager returned an unreadable response.") from exc
     if envelope is None:
+        audit("manager_timeout", 504)
         raise HTTPException(status_code=504, detail="Manager response timed out.")
     if isinstance(envelope, MsgStatus):
+        audit("manager_delivery_failed", 502)
         raise HTTPException(status_code=502, detail=f"Manager message was not delivered: {envelope.status}")
+    audit("unsupported_manager_response", 502)
     raise HTTPException(status_code=502, detail="Manager returned an unsupported response.")
 
 
