@@ -26,7 +26,7 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 | Browser workspace | Eight procurement workflow forms plus Accounts & Finance invoice intake, JSON validation, bearer-authenticated submission and response review |
 | Accounts & Finance | Individual staff login and roles, PDF/photo upload (including iPhone HEIC/HEIF), optional Arabic/English OCR, invoice/PO/GRN three-way matching, approval workflow, installment schedule, external payment recording and financial reports |
 | API bridge | Same-origin FastAPI app, bearer auth, constant-time token comparison, request limits, rate limit and bounded manager timeout |
-| Audit log | SQLite metadata-only event trail; never stores request payloads or secrets |
+| Audit log | SQLite metadata-only API trail plus invoice and purchase-request event histories |\n| Phase 4 admin workspace | Separate procurement/accounts dashboards, purchase-request approvals, employee role management, overdue and invoice alerts |\n| Excel exports | Role-scoped multi-sheet XLSX exports for purchase requests, POs, suppliers, invoices, payments, GRN/PO/invoice lines and audit histories |\n| Encrypted backups | On-demand AES-256-GCM encrypted archive of the SQLite database, invoice documents and audit database |
 | Configuration checker | Validates required unique seeds, Agentverse addresses and bridge token without printing secret values |
 | CI | Installs dependencies, imports the bridge, compiles Python and runs unit tests |
 
@@ -104,3 +104,16 @@ Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMEN
 ## Current delivery state
 
 The source code for the nine agents, browser workspace, authenticated bridge, supplier lead discovery adapter, environment checker and metadata audit log is committed. The project still needs private Codespaces secrets, mailbox registration, running processes and a real end-to-end smoke test before operational use. Durable business records, user roles and a formal multi-person approval workflow remain future production work. Not production-ready.
+
+
+## Phase 4 — Admin workspace and Excel
+
+- Open the Accounts entry point in the browser workspace and sign in with an employee account. The role determines the dashboard: Purchase Officer, Purchase Manager, Accounts Clerk, Accounts Manager or read-only Procurement Viewer.
+- Purchase Officers submit purchase requests. Purchase Managers review, approve/reject and may record the PO reference only after approval.
+- Accounts roles manage invoice intake, three-way matching, invoice approvals and payment schedules. Purchase-only roles cannot access invoice/payment endpoints or finance workbook sheets.
+- The Excel button downloads a workbook with separate sheets. Workbook contents are scoped by role to avoid exposing invoice/payment information to procurement-only users.
+- Accounts Managers can create an encrypted backup from the dashboard. Configure `NOVA_BACKUP_ENCRYPTION_KEY` as a Codespaces secret first. The downloaded `.novabackup` file uses AES-256-GCM and contains a SQLite snapshot, invoice documents and audit database. Keep the encryption key separately from the backup file.
+- Dashboard alerts are generated for overdue purchase requests, overdue invoices, invoice approval/matching exceptions and invoices due within seven days. These are in-app alerts, not email/SMS push notifications.
+- Purchase request history and invoice history preserve business events; the API audit trail records request metadata only.
+
+See [docs/PHASE4.md](docs/PHASE4.md) for setup and limitations.
