@@ -10,6 +10,8 @@ In GitHub, open repository **Settings → Secrets and variables → Codespaces**
 
 - All ten private seeds listed in `.env.example`: one unique seed for each of the nine agents plus the smoke-test client.
 - `NOVA_BRIDGE_API_TOKEN`: a random secret of at least 32 characters.
+
+Generate a token inside the Codespace with `python -c "import secrets; print(secrets.token_urlsafe(48))"`, then add that value as a Codespaces secret. Do not commit it or paste it into chat.
 - Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and all eight specialist address variables after the corresponding agents have been started and their addresses copied from their Inspector logs.
 
 Do not reuse old seeds from earlier commits. Since earlier source history contained hard-coded seed phrases, treat any such phrase that was ever used as compromised and generate a new seed. Keep the repository Private before storing operational configuration or business data.
