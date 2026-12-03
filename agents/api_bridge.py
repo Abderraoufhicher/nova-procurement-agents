@@ -13,7 +13,8 @@ from collections import defaultdict, deque
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi import File, Form, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from uagents_core.envelope import Envelope
@@ -22,6 +23,7 @@ from uagents.communication import send_sync_message
 from uagents_core.identity import generate_user_address
 
 from agents.audit_log import record_api_event
+from agents.accounts import (MAX_INVOICE_BYTES, get_invoice, invoice_path, list_invoices, save_invoice)
 from agents.procurement_protocol import (
     DemandForecastRequest,
     FollowUpUpdateRequest,
@@ -157,6 +159,55 @@ async def submit_task(
         raise HTTPException(status_code=502, detail=f"Manager message was not delivered: {envelope.status}")
     audit("unsupported_manager_response", 502)
     raise HTTPException(status_code=502, detail="Manager returned an unsupported response.")
+
+
+
+@app.post("/api/accounts/invoices")
+async def upload_invoice(
+    file: UploadFile = File(...),
+    supplier_name: str = Form(...),
+    invoice_number: str = Form(...),
+    po_reference: str = Form(...),
+    invoice_date: str = Form(...),
+    due_date: str = Form(...),
+    currency: str = Form(...),
+    total_amount: float = Form(...),
+    _token: str = Depends(authenticate),
+) -> dict[str, Any]:
+    content = await file.read(MAX_INVOICE_BYTES + 1)
+    try:
+        record = save_invoice(
+            content=content, content_type=file.content_type or "",
+            original_name=file.filename or "invoice",
+            supplier_name=supplier_name, invoice_number=invoice_number,
+            po_reference=po_reference, invoice_date=invoice_date,
+            due_date=due_date, currency=currency, total_amount=total_amount,
+        )
+        return {"status": "received_pending_review", "invoice": record}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/accounts/invoices")
+async def get_invoices(
+    po_reference: str = "",
+    _token: str = Depends(authenticate),
+) -> dict[str, Any]:
+    return {"invoices": list_invoices(po_reference)}
+
+
+@app.get("/api/accounts/invoices/{invoice_id}/file")
+async def download_invoice(
+    invoice_id: str,
+    _token: str = Depends(authenticate),
+):
+    try:
+        record = get_invoice(invoice_id)
+        path = invoice_path(invoice_id)
+    except (KeyError, FileNotFoundError):
+        raise HTTPException(status_code=404, detail="Invoice file not found.")
+    return FileResponse(path, media_type="application/pdf",
+                        filename=f"{record['invoice_number']}.pdf")
 
 
 app.mount("/", StaticFiles(directory="web", html=True), name="workspace")
