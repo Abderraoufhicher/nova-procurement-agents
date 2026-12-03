@@ -71,7 +71,15 @@ async def request_size_guard(request: Request, call_next):
                  else MAX_BODY_BYTES)
         if length and length.isdigit() and int(length) > limit:
             return JSONResponse({"detail": "Request body too large."}, status_code=413)
-    return await call_next(request)
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        session_user = accounts.read_session(request.cookies.get("nova_accounts_session", ""))
+        admin_workspace.record_event(
+            session_user["username"] if session_user else "anonymous",
+            session_user["role"] if session_user else "",
+            request.method, request.url.path, response.status_code,
+        )
+    return response
 
 
 def require_configuration() -> None:
@@ -298,11 +306,13 @@ async def accounts_ocr(file: UploadFile = File(...), user: dict = Depends(curren
 
 @app.get("/api/accounts/invoices")
 async def get_invoices(po_reference: str = "", user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     return {"invoices": list_invoices(po_reference)}
 
 
 @app.get("/api/accounts/invoices/{invoice_id}/file")
 async def download_invoice(invoice_id: str, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     try:
         record = get_invoice(invoice_id)
         path = invoice_path(invoice_id)
@@ -392,17 +402,20 @@ async def record_invoice_payment(invoice_id: str, request: Request, user: dict =
 
 @app.get("/api/accounts/invoices/{invoice_id}/history")
 async def get_invoice_history(invoice_id: str, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     return {"events": accounts.invoice_history(invoice_id)}
 
 
 @app.get("/api/accounts/reports")
 async def get_accounts_reports(user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     return accounts.accounts_reports()
 
 
 # Supplier / approved PO / invoice / installment integration.
 @app.get("/api/accounts/suppliers")
 async def list_finance_suppliers(user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     return {"suppliers": finance_integration.list_suppliers()}
 
 
@@ -424,11 +437,13 @@ async def create_finance_supplier(request: Request, user: dict = Depends(current
 
 @app.get("/api/accounts/purchase-orders")
 async def list_finance_purchase_orders(user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     return {"purchase_orders": finance_integration.list_purchase_orders()}
 
 
 @app.get("/api/accounts/purchase-orders/{po_reference}")
 async def get_finance_purchase_order(po_reference: str, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     try:
         return {"purchase_order": finance_integration.get_purchase_order(po_reference)}
     except KeyError as exc:
@@ -462,6 +477,7 @@ async def link_finance_invoice(invoice_id: str, user: dict = Depends(current_acc
 
 @app.get("/api/accounts/payments")
 async def list_finance_payments(invoice_id: str = "", user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     return {"payments": finance_integration.payment_overview(invoice_id)}
 
 
@@ -568,7 +584,7 @@ async def admin_export_excel(user: dict = Depends(current_accounts_user)):
     require_accounts_role(user, "purchase_officer", "purchase_manager", "accounts_clerk",
                           "accounts_manager", "procurement_viewer")
     from fastapi.responses import Response
-    payload = admin_workspace.build_excel()
+    payload = admin_workspace.build_excel(user["role"])
     admin_workspace.record_event(user["username"], user["role"], "GET",
                                  "/api/admin/export.xlsx", 200, "workbook")
     return Response(payload, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
