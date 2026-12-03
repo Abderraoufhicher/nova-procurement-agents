@@ -27,12 +27,11 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 
 1. Procurement Manager — coordinates workflow and agent requests.
 2. Supplier Research — add verified live supplier discovery and source capture.
-3. RFQ — prepare request-for-quotation packages.
-4. Negotiation — prepare recommendations; never contact suppliers autonomously.
-5. Purchase Order — prepare drafts; cannot release without human approval.
-6. Follow-up — track order confirmations and delivery updates.
-7. Inventory Management — monitor stock and reorder thresholds.
-8. Demand Forecasting — forecast material requirements from supplied history.
+3. Negotiation — prepare recommendations; never contact suppliers autonomously.
+4. Purchase Order — prepare drafts; cannot release without human approval.
+5. Follow-up — track order confirmations and delivery updates.
+6. Inventory Management — monitor stock and reorder thresholds.
+7. Demand Forecasting — forecast material requirements from supplied history.
 
 ## Repository structure
 
