@@ -28,6 +28,19 @@ class QuotationComparisonTests(unittest.TestCase):
         with self.assertRaises(ProcurementValidationError):
             compare_quotations([])
 
+    def test_rejects_different_quantities(self):
+        with self.assertRaises(ProcurementValidationError):
+            compare_quotations([
+                {"supplier_name": "A", "unit_price": 5, "quantity": 10, "currency": "AED", "delivery_days": 2},
+                {"supplier_name": "B", "unit_price": 5, "quantity": 20, "currency": "AED", "delivery_days": 2},
+            ])
+
+    def test_rejects_non_finite_prices(self):
+        with self.assertRaises(ProcurementValidationError):
+            compare_quotations([
+                {"supplier_name": "A", "unit_price": float("nan"), "quantity": 10, "currency": "AED", "delivery_days": 2},
+            ])
+
 
 class PurchaseApprovalTests(unittest.TestCase):
     def test_requires_approver_and_reference(self):
