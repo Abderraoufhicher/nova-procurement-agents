@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agents import accounts
+from agents import accounts, admin_workspace, finance_integration
 from PIL import Image
 
 
@@ -20,6 +20,26 @@ class AccountsInvoiceTests(unittest.TestCase):
     def tearDown(self):
         self.data_patch.stop()
         self.temp.cleanup()
+
+    def register_finance_po(self, po_reference, supplier_name, item_code, quantity, unit_price, tax_rate=0):
+        supplier = finance_integration.register_supplier(
+            legal_name=supplier_name, actor="manager",
+            supplier_code="TEST-" + po_reference.replace("-", "")[:24], currency="AED"
+        )
+        request = admin_workspace.create_purchase_request({
+            "title": "Test purchase request", "description": "Approved PR for accounting test",
+            "department": "Production", "quantity": quantity, "unit": "pcs",
+            "needed_by": "2027-01-15"
+        }, "requester")
+        admin_workspace.review_purchase_request(request["request_id"], "approve", "purchase_manager")
+        admin_workspace.review_purchase_request(request["request_id"], "convert", "purchase_manager",
+                                                 po_reference=po_reference)
+        return finance_integration.import_purchase_order(
+            po_reference=po_reference, supplier_id=supplier["supplier_id"], currency="AED",
+            approval_reference="APP-" + po_reference, actor="manager",
+            pr_reference=request["request_id"], po_date="2026-12-01", tax_rate=tax_rate,
+            lines=[{"item_code":item_code,"description":"Test item","quantity":quantity,"unit_price":unit_price}]
+        )
 
     def fields(self):
         return dict(
@@ -74,10 +94,7 @@ class AccountsInvoiceTests(unittest.TestCase):
             invoice_date="2026-12-01", due_date="2027-01-01",
             currency="AED", total_amount=100, subtotal=100,
         )
-        accounts.upsert_po_header(po_reference="PO-3W", supplier_name="Supplier",
-            currency="AED", approved_reference="PO-APPROVED-1", actor="buyer")
-        accounts.upsert_po_line(po_reference="PO-3W", item_code="ITEM-1",
-            description="Steel bar", quantity=10, unit_price=10, currency="AED", actor="buyer")
+        self.register_finance_po("PO-3W","Supplier","ITEM-1",10,10)
         accounts.add_grn_line(po_reference="PO-3W", item_code="ITEM-1",
             received_quantity=10, grn_reference="GRN-3W", received_date="2026-12-02", actor="store")
         result = accounts.set_invoice_lines(invoice["invoice_id"], [
@@ -101,10 +118,7 @@ class AccountsInvoiceTests(unittest.TestCase):
             invoice_date="2026-12-01", due_date="2027-01-01",
             currency="AED", total_amount=150, subtotal=150,
         )
-        accounts.upsert_po_header(po_reference="PO-VAR", supplier_name="Supplier",
-            currency="AED", approved_reference="PO-APPROVED-2", actor="buyer")
-        accounts.upsert_po_line(po_reference="PO-VAR", item_code="ITEM-X",
-            description="Pipe", quantity=10, unit_price=10, currency="AED", actor="buyer")
+        self.register_finance_po("PO-VAR","Supplier","ITEM-X",10,10)
         accounts.add_grn_line(po_reference="PO-VAR", item_code="ITEM-X",
             received_quantity=10, grn_reference="GRN-VAR", received_date="2026-12-02", actor="store")
         result = accounts.set_invoice_lines(invoice["invoice_id"], [
@@ -123,10 +137,7 @@ class AccountsInvoiceTests(unittest.TestCase):
             invoice_date="2026-12-01", due_date="2027-01-01",
             currency="AED", total_amount=10, subtotal=10,
         )
-        accounts.upsert_po_header(po_reference="PO-SUP", supplier_name="PO Supplier",
-            currency="AED", approved_reference="PO-APPROVED", actor="buyer")
-        accounts.upsert_po_line(po_reference="PO-SUP", item_code="X",
-            description="Part", quantity=1, unit_price=10, currency="AED", actor="buyer")
+        self.register_finance_po("PO-SUP","PO Supplier","X",1,10)
         accounts.add_grn_line(po_reference="PO-SUP", item_code="X",
             received_quantity=1, grn_reference="GRN-SUP", received_date="2026-12-02", actor="store")
         result = accounts.set_invoice_lines(invoice["invoice_id"], [
@@ -143,10 +154,7 @@ class AccountsInvoiceTests(unittest.TestCase):
             invoice_date="2026-12-01", due_date="2027-01-01",
             currency="AED", total_amount=100, subtotal=100,
         )
-        accounts.upsert_po_header(po_reference="PO-PART", supplier_name="Supplier",
-            currency="AED", approved_reference="PO-APPROVED", actor="buyer")
-        accounts.upsert_po_line(po_reference="PO-PART", item_code="X",
-            description="Part", quantity=10, unit_price=10, currency="AED", actor="buyer")
+        self.register_finance_po("PO-PART","Supplier","X",10,10)
         accounts.add_grn_line(po_reference="PO-PART", item_code="X",
             received_quantity=10, grn_reference="GRN-PART", received_date="2026-12-02", actor="store")
         accounts.set_invoice_lines(invoice["invoice_id"], [
@@ -179,10 +187,7 @@ class AccountsInvoiceTests(unittest.TestCase):
                       due_date="2027-01-01", currency="AED", tax_amount=0, tax_rate=0)
         first = accounts.save_invoice(invoice_number="INV-CUM-1", total_amount=60, subtotal=60, **common)
         second = accounts.save_invoice(invoice_number="INV-CUM-2", total_amount=50, subtotal=50, **common)
-        accounts.upsert_po_header(po_reference="PO-CUM", supplier_name="Supplier", currency="AED",
-                                  approved_reference="PO-APP-CUM", actor="buyer")
-        accounts.upsert_po_line(po_reference="PO-CUM", item_code="X", description="Part", quantity=10,
-                                unit_price=10, currency="AED", actor="buyer")
+        self.register_finance_po("PO-CUM","Supplier","X",10,10)
         accounts.add_grn_line(po_reference="PO-CUM", item_code="X", received_quantity=10,
                               grn_reference="GRN-CUM", received_date="2026-12-02", actor="store")
         one = accounts.set_invoice_lines(first["invoice_id"], [{"item_code":"X","quantity":6,"unit_price":10}], "clerk")
@@ -193,10 +198,7 @@ class AccountsInvoiceTests(unittest.TestCase):
         self.assertEqual(two["lines"][0]["cumulative_invoiced_qty"], 11)
 
     def test_grn_duplicate_and_over_receipt_are_rejected(self):
-        accounts.upsert_po_header(po_reference="PO-GRN", supplier_name="Supplier", currency="AED",
-                                  approved_reference="PO-APP-GRN", actor="buyer")
-        accounts.upsert_po_line(po_reference="PO-GRN", item_code="X", description="Part", quantity=5,
-                                unit_price=10, currency="AED", actor="buyer")
+        self.register_finance_po("PO-GRN","Supplier","X",5,10)
         accounts.add_grn_line(po_reference="PO-GRN", item_code="X", received_quantity=3,
                               grn_reference="GRN-1", received_date="2026-12-02", actor="store")
         with self.assertRaisesRegex(ValueError, "مسبقاً"):
