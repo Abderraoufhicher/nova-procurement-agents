@@ -19,6 +19,9 @@ from agents.procurement_protocol import (
     QuotationAnalysisResponse,
     RFQPreparationRequest,
     RFQPreparationResponse,
+    RFQTeamStartRequest,
+    RFQTeamStartResponse,
+    RFQTeamAgentStatus,
     SupplierResearchRequest,
     SupplierResearchResponse,
 )
@@ -699,6 +702,69 @@ async def _query_specialist(ctx, address, message, response_type, fallback):
     except Exception:
         ctx.logger.exception("Specialist query failed")
         return fallback("specialist_unavailable")
+
+
+
+
+@procurement_manager.on_query(model=RFQTeamStartRequest, replies={RFQTeamStartResponse})
+async def start_coordinated_rfq_team(ctx: Context, sender: str, msg: RFQTeamStartRequest):
+    """Acknowledge the six-agent workflow and expose dependency-aware stages.
+
+    Specialists are deliberately not run with fabricated inputs: quotation
+    analysis waits for actual supplier quotations; negotiation waits for
+    analysis; PO drafting waits for a human award decision; follow-up waits
+    for an approved PO; and forecasting waits for inventory/consumption data.
+    """
+    if not msg.rfq_id.strip() or not msg.request_number.strip() or not msg.items:
+        response = RFQTeamStartResponse(
+            rfq_id=msg.rfq_id or "invalid",
+            status="invalid_request",
+            agents=[RFQTeamAgentStatus(
+                agent_key="procurement_manager",
+                status="invalid_request",
+                detail="RFQ ID, purchase request number and at least one item are required.",
+            )],
+        )
+        await ctx.send(sender, response)
+        return
+
+    agents = [
+        RFQTeamAgentStatus(
+            agent_key="procurement_manager",
+            status="active",
+            detail="Coordinating the approved purchase request and RFQ workflow.",
+        ),
+        RFQTeamAgentStatus(
+            agent_key="quotation_analysis",
+            status="waiting_for_quotations" if QUOTATION_ANALYSIS_ADDRESS else "not_configured",
+            detail="Will compare price, compliance, payment terms and delivery after supplier quotations arrive." if QUOTATION_ANALYSIS_ADDRESS else "Quotation Analysis Agent address is not configured.",
+        ),
+        RFQTeamAgentStatus(
+            agent_key="negotiation",
+            status="waiting_for_quotation_analysis" if NEGOTIATION_AGENT_ADDRESS else "not_configured",
+            detail="Will prepare negotiation recommendations after quotation analysis; no supplier commitment is made." if NEGOTIATION_AGENT_ADDRESS else "Negotiation Agent address is not configured.",
+        ),
+        RFQTeamAgentStatus(
+            agent_key="purchase_orders",
+            status="waiting_for_human_award" if PURCHASE_ORDER_AGENT_ADDRESS else "not_configured",
+            detail="Will prepare a draft only after a human approves the supplier award; it cannot release a PO." if PURCHASE_ORDER_AGENT_ADDRESS else "Purchase Orders Agent address is not configured.",
+        ),
+        RFQTeamAgentStatus(
+            agent_key="supplier_follow_up",
+            status="waiting_for_purchase_order" if FOLLOW_UP_AGENT_ADDRESS else "not_configured",
+            detail="Will track supplier acknowledgement and delivery after an approved PO exists." if FOLLOW_UP_AGENT_ADDRESS else "Supplier Follow-up Agent address is not configured.",
+        ),
+        RFQTeamAgentStatus(
+            agent_key="inventory_demand_forecasting",
+            status="waiting_for_inventory_data" if (INVENTORY_AGENT_ADDRESS and DEMAND_FORECAST_AGENT_ADDRESS) else "not_configured",
+            detail="Will assess stock and forecast demand when inventory and consumption data are available." if (INVENTORY_AGENT_ADDRESS and DEMAND_FORECAST_AGENT_ADDRESS) else "Inventory and Demand Forecasting Agent addresses are not fully configured.",
+        ),
+    ]
+    await ctx.send(sender, RFQTeamStartResponse(
+        rfq_id=msg.rfq_id,
+        status="accepted",
+        agents=agents,
+    ))
 
 
 @procurement_manager.on_query(model=SupplierResearchRequest, replies={SupplierResearchResponse})
