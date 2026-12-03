@@ -129,3 +129,23 @@ class PurchaseOrderDraftResponse(Model):
     approval_required: bool
     release_allowed: bool
     review_checks: list[str]
+
+
+class FollowUpUpdateRequest(Model):
+    request_id: str
+    po_reference: str
+    supplier_name: str
+    update_status: str
+    promised_delivery_date: str
+    actual_delivery_date: str
+    tracking_reference: str
+    notes: str
+
+
+class FollowUpUpdateResponse(Model):
+    request_id: str
+    po_reference: str
+    status: str
+    alert: str
+    summary: str
+    next_action: str
