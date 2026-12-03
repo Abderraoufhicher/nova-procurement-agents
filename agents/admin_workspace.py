@@ -81,7 +81,7 @@ def update_user(username, *, role=None, active=None, actor):
             raise KeyError(username)
         if username == actor and active is False:
             raise ValueError("لا يمكنك تعطيل حسابك الحالي.")
-        if row["role"] == "accounts_manager" and (active is False or role != "accounts_manager"):
+        if row["role"] == "accounts_manager" and (active is False or (role is not None and role != "accounts_manager")):
             count = db.execute("SELECT COUNT(*) FROM accounts_users WHERE role='accounts_manager' AND active=1").fetchone()[0]
             if count <= 1:
                 raise ValueError("يجب الإبقاء على مدير حسابات نشط واحد على الأقل.")
@@ -205,7 +205,7 @@ def _rows(table, query, params=()):
         return [dict(r) for r in db.execute(query,params).fetchall()]
 
 
-def build_excel():
+def build_excel(role="accounts_manager"):
     wb=Workbook()
     wb.remove(wb.active)
     datasets = [
@@ -220,8 +220,13 @@ def build_excel():
       ("Audit", "SELECT * FROM workspace_audit ORDER BY event_id DESC"),
       ("Invoice History", "SELECT * FROM invoice_events ORDER BY created_at DESC")
     ]
+    if role in ("purchase_officer", "purchase_manager"):
+        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "Purchase Orders", "Suppliers", "PO Lines")]
+    elif role == "procurement_viewer":
+        datasets = [x for x in datasets if x[0] in ("Purchase Requests",)]
     with accounts._connect() as db:
         _init(db)
+        finance_integration._init(db)
         for sheet,sql in datasets:
             ws=wb.create_sheet(sheet[:31])
             try:
