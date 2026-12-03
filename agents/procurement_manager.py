@@ -66,8 +66,12 @@ async def route_supplier_research(
         )
         return
 
-    if not msg.request_id.strip() or not msg.material.strip() or not math.isfinite(msg.required_quantity)
-        or msg.required_quantity <= 0:
+    if (
+        not msg.request_id.strip()
+        or not msg.material.strip()
+        or not math.isfinite(msg.required_quantity)
+        or msg.required_quantity <= 0
+    ):
         await ctx.send(
             sender,
             SupplierResearchResponse(
@@ -209,7 +213,12 @@ async def route_quotation_analysis(
         )
         return
 
-    if not msg.request_id.strip() or msg.quantity <= 0 or not msg.quotations:
+    if (
+        not msg.request_id.strip()
+        or not math.isfinite(msg.quantity)
+        or msg.quantity <= 0
+        or not msg.quotations
+    ):
         await ctx.send(
             sender,
             QuotationAnalysisResponse(
