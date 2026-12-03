@@ -534,6 +534,16 @@ async def admin_create_purchase_request(request: Request, user: dict = Depends(c
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.get("/api/admin/purchase-requests/{request_id}/history")
+async def admin_purchase_request_history(request_id: str, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "purchase_officer", "purchase_manager", "accounts_clerk",
+                          "accounts_manager", "procurement_viewer")
+    try:
+        return {"events": admin_workspace.purchase_request_history(request_id)}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="طلب الشراء غير موجود.") from exc
+
+
 @app.post("/api/admin/purchase-requests/{request_id}/review")
 async def admin_review_purchase_request(request_id: str, request: Request,
                                         user: dict = Depends(current_accounts_user)):
