@@ -3,6 +3,12 @@ import os
 from uagents import Agent, Context
 
 from agents.procurement_protocol import (
+    DemandForecastRequest,
+    DemandForecastResponse,
+    FollowUpUpdateRequest,
+    FollowUpUpdateResponse,
+    InventoryUpdateRequest,
+    InventoryUpdateResponse,
     NegotiationPlanRequest,
     NegotiationPlanResponse,
     PurchaseOrderDraftRequest,
@@ -55,6 +61,44 @@ async def send_smoke_test(ctx: Context):
             payment_terms="30 days",
             objectives=["Test negotiation draft only"],
             constraints=["Do not send to supplier"],
+        ),
+    )
+    await ctx.send(
+        MANAGER_ADDRESS,
+        FollowUpUpdateRequest(
+            request_id="NOVA-FOLLOWUP-SMOKE-TEST-001",
+            po_reference="TEST-PO-001",
+            supplier_name="Test Supplier",
+            update_status="confirmed",
+            promised_delivery_date="2099-12-31",
+            actual_delivery_date="",
+            tracking_reference="TEST-TRACKING",
+            notes="Test only; no supplier contact.",
+        ),
+    )
+    await ctx.send(
+        MANAGER_ADDRESS,
+        InventoryUpdateRequest(
+            request_id="NOVA-INVENTORY-SMOKE-TEST-001",
+            item_code="TEST-ITEM-001",
+            material="Test inventory item",
+            location="Test warehouse",
+            on_hand=5.0,
+            minimum_stock=10.0,
+            reorder_quantity=20.0,
+            unit="pcs",
+        ),
+    )
+    await ctx.send(
+        MANAGER_ADDRESS,
+        DemandForecastRequest(
+            request_id="NOVA-FORECAST-SMOKE-TEST-001",
+            material="Test forecast item",
+            monthly_consumption=[100.0, 110.0, 90.0],
+            lead_time_days=30,
+            safety_stock=20.0,
+            current_stock=50.0,
+            unit="pcs",
         ),
     )
     await ctx.send(
@@ -134,6 +178,29 @@ async def receive_po_smoke_test_result(
     ctx.logger.info(f"Status: {msg.status}")
     ctx.logger.info(f"Approval required: {msg.approval_required}")
     ctx.logger.info(f"Release allowed: {msg.release_allowed}")
+
+
+@smoke_test_client.on_message(model=FollowUpUpdateResponse)
+async def receive_follow_up_smoke_test_result(
+    ctx: Context, sender: str, msg: FollowUpUpdateResponse
+):
+    ctx.logger.info(f"Follow-up smoke test status: {msg.status}")
+
+
+@smoke_test_client.on_message(model=InventoryUpdateResponse)
+async def receive_inventory_smoke_test_result(
+    ctx: Context, sender: str, msg: InventoryUpdateResponse
+):
+    ctx.logger.info(f"Inventory smoke test status: {msg.status}")
+    ctx.logger.info(f"Reorder required: {msg.reorder_required}")
+
+
+@smoke_test_client.on_message(model=DemandForecastResponse)
+async def receive_forecast_smoke_test_result(
+    ctx: Context, sender: str, msg: DemandForecastResponse
+):
+    ctx.logger.info(f"Forecast smoke test status: {msg.status}")
+    ctx.logger.info(f"Suggested replenishment: {msg.suggested_replenishment} {msg.unit}")
 
 
 if __name__ == "__main__":
