@@ -39,7 +39,7 @@ class FinanceIntegrationTests(unittest.TestCase):
         po = finance_integration.import_purchase_order(
             po_reference="PO-2026-100", supplier_id=supplier["supplier_id"],
             currency="AED", approval_reference="APPROVED-PO-100", actor="manager",
-            pr_reference=pr_reference, po_date="2026-12-01",
+            pr_reference=pr_reference, po_date="2026-12-01", tax_rate=5,
             lines=[{"item_code":"BAR-01","description":"Steel bar","quantity":10,"unit_price":100}]
         )
         return supplier, po
@@ -57,7 +57,7 @@ class FinanceIntegrationTests(unittest.TestCase):
     def test_supplier_po_invoice_link_and_po_total(self):
         supplier, po = self.create_supplier_and_po()
         self.assertEqual(po["supplier_id"], supplier["supplier_id"])
-        self.assertEqual(po["po_total"], 1000)
+        self.assertEqual(po["po_total"], 1050)
         invoice = self.create_invoice()
         linked = finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
         self.assertTrue(linked["linked"])
@@ -119,7 +119,7 @@ class FinanceIntegrationTests(unittest.TestCase):
     def test_po_revision_is_audited_and_locked_after_receipt(self):
         supplier, po = self.create_supplier_and_po()
         revised = finance_integration.revise_purchase_order("PO-2026-100", [
-            {"item_code":"BAR-01","description":"Steel bar revised","quantity":12,"unit_price":105,"unit":"pcs","specification":"ASTM A36"}
+            {"item_code":"BAR-01","description":"Steel bar revised","quantity":12,"unit_price":105,"unit":"pcs","specification":"ASTM A36","tax_rate":5}
         ], "PO-REV-01", "manager", "Supplier quotation corrected")
         self.assertEqual(revised["revision_no"], 2)
         self.assertEqual(revised["lines"][0]["quantity"], 12)
