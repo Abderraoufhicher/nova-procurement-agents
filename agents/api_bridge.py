@@ -491,4 +491,107 @@ async def record_finance_installment(payment_id: str, request: Request,
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+
+
+# Administrative dashboards, purchase requests, exports and encrypted backups.
+from agents import admin_workspace
+
+
+@app.get("/api/admin/dashboard")
+async def admin_dashboard(user: dict = Depends(current_accounts_user)):
+    return admin_workspace.dashboard(user["role"])
+
+
+@app.get("/api/admin/purchase-requests")
+async def admin_list_purchase_requests(status: str = "", user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "purchase_officer", "purchase_manager", "accounts_clerk",
+                          "accounts_manager", "procurement_viewer")
+    return {"purchase_requests": admin_workspace.list_purchase_requests(status=status)}
+
+
+@app.post("/api/admin/purchase-requests")
+async def admin_create_purchase_request(request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "purchase_officer", "purchase_manager")
+    try:
+        return {"purchase_request": admin_workspace.create_purchase_request(await request.json(), user["username"])}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/admin/purchase-requests/{request_id}/review")
+async def admin_review_purchase_request(request_id: str, request: Request,
+                                        user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "purchase_manager")
+    data = await request.json()
+    try:
+        result = admin_workspace.review_purchase_request(
+            request_id, data["action"], user["username"], data.get("note",""),
+            data.get("po_reference",""))
+        return {"purchase_request": result}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="طلب الشراء غير موجود.") from exc
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/admin/users")
+async def admin_users(user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    return {"users": admin_workspace.list_users()}
+
+
+@app.patch("/api/admin/users/{username}")
+async def admin_update_user(username: str, request: Request,
+                            user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        result = admin_workspace.update_user(username, role=data.get("role"),
+            active=data.get("active"), actor=user["username"])
+        admin_workspace.record_event(user["username"], user["role"], "PATCH",
+                                     "/api/admin/users", 200, username)
+        return {"user": result}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="المستخدم غير موجود.") from exc
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/admin/audit")
+async def admin_audit(user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager", "purchase_manager")
+    return {"events": admin_workspace.audit_events()}
+
+
+@app.get("/api/admin/export.xlsx")
+async def admin_export_excel(user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "purchase_officer", "purchase_manager", "accounts_clerk",
+                          "accounts_manager", "procurement_viewer")
+    from fastapi.responses import Response
+    payload = admin_workspace.build_excel()
+    admin_workspace.record_event(user["username"], user["role"], "GET",
+                                 "/api/admin/export.xlsx", 200, "workbook")
+    return Response(payload, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="nova-workspace-export.xlsx"'})
+
+
+@app.post("/api/admin/backup")
+async def admin_create_backup(user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    from fastapi.responses import Response
+    try:
+        payload = admin_workspace.create_encrypted_backup()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    admin_workspace.record_event(user["username"], user["role"], "POST",
+                                 "/api/admin/backup", 200, "encrypted-backup")
+    return Response(payload, media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="nova-encrypted-backup.novabackup"'})
+
+
+@app.get("/api/admin/alerts")
+async def admin_alerts(user: dict = Depends(current_accounts_user)):
+    return {"alerts": admin_workspace.dashboard(user["role"])["alerts"]}
+
+
 app.mount("/", StaticFiles(directory="web", html=True), name="workspace")
