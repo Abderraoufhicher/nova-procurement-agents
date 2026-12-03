@@ -75,7 +75,7 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <div><label>العملة</label><select id="invCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>OMR</option><option>DZD</option></select></div>
 <div><label>تاريخ الفاتورة</label><input id="invDate" type="date" required></div>
 <div><label>تاريخ الاستحقاق</label><input id="invDue" type="date" required></div>
-<div><label>المبلغ قبل الضريبة</label><input id="invSubtotal" type="number" min="0" step="0.01" value="0"></div>
+<div><label>المبلغ قبل الضريبة</label><input id="invSubtotal" type="number" min="0.01" step="0.01" required></div>
 <div><label>نسبة الضريبة %</label><input id="invTaxRate" type="number" min="0" step="0.01" value="0"></div>
 <div><label>قيمة الضريبة</label><input id="invTax" type="number" min="0" step="0.01" value="0"></div>
 <div><label>الإجمالي النهائي</label><input id="invTotal" type="number" min="0.01" step="0.01" required></div>
