@@ -11,3 +11,4 @@ pillow-heif>=0.18,<1.0
 openpyxl>=3.1,<4.0
 cryptography>=42,<47
 requests>=2.32,<3
+python-dotenv>=1.0,<2
