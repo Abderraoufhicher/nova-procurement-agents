@@ -68,6 +68,12 @@ def _init(db):
       actor TEXT NOT NULL, note TEXT NOT NULL, reference TEXT NOT NULL, created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_po_events_ref ON purchase_order_events(po_reference,created_at);
+    CREATE TABLE IF NOT EXISTS purchase_order_revisions (
+      revision_id TEXT PRIMARY KEY, po_reference TEXT NOT NULL, revision_no INTEGER NOT NULL,
+      revision_reference TEXT NOT NULL, snapshot_json TEXT NOT NULL, changed_by TEXT NOT NULL,
+      changed_at TEXT NOT NULL, note TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_po_revisions_ref ON purchase_order_revisions(po_reference,revision_no);
     """)
     db.commit()
 
