@@ -209,6 +209,7 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
 def revise_purchase_order(po_reference, lines, revision_reference, actor, note=""):
     """Create a controlled PO revision before any receipt or invoice exists."""
     revision_reference = _clean(revision_reference, "مرجع تعديل PO", 120)
+    note = _clean(note, "سبب تعديل PO", 1000)
     if not isinstance(lines, list) or not lines or len(lines) > 200:
         raise ValueError("يجب إدخال 1 إلى 200 بند للتعديل.")
     normalized, seen = [], set()
@@ -220,11 +221,12 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         discount, tax_rate = float(line.get("discount_rate",0)), float(line.get("tax_rate",0))
         if qty <= 0 or price < 0 or discount < 0 or discount > 100 or tax_rate < 0 or tax_rate > 100:
             raise ValueError("كمية أو سعر أو نسبة خصم/ضريبة البند غير صالحة.")
+        if not all(math.isfinite(x) for x in (qty,price,discount,tax_rate)):
+            raise ValueError("قيم الكمية والسعر والخصم والضريبة يجب أن تكون أرقاماً محدودة.")
         subtotal = qty * price * (1-discount/100)
-        tax = subtotal * tax_rate / 100
         normalized.append((code,str(line.get("description",""))[:300],qty,price,
                            str(line.get("unit",""))[:30],str(line.get("specification",""))[:300],
-                           discount,tax_rate,subtotal,tax,subtotal+tax))
+                           discount,tax_rate,subtotal,0.0,0.0))
     with accounts._connect() as db:
         _init(db)
         head = db.execute("SELECT * FROM po_headers WHERE lower(po_reference)=lower(?)", (po_reference,)).fetchone()
@@ -235,6 +237,20 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         if db.execute("SELECT 1 FROM invoices WHERE lower(po_reference)=lower(?) LIMIT 1",(po_reference,)).fetchone():
             raise ValueError("لا يمكن تعديل PO بعد تسجيل فاتورة مرتبطة به؛ يجب معالجة الفاتورة أولاً.")
         if meta["status"] not in ("approved","issued"): raise ValueError("حالة PO لا تسمح بالتعديل.")
+        base_subtotal = sum(x[8] for x in normalized)
+        global_discount = float(meta["discount_amount"] or 0)
+        if global_discount > base_subtotal + 1e-8: raise ValueError("الخصم المسجل يتجاوز قيمة البنود بعد التعديل.")
+        remaining_discount = global_discount
+        allocated = []
+        for idx, item in enumerate(normalized):
+            allocation = global_discount * item[8] / base_subtotal if base_subtotal else 0.0
+            if idx == len(normalized)-1: allocation = remaining_discount
+            remaining_discount -= allocation
+            taxable = max(0.0,item[8]-allocation)
+            line_tax = round(taxable*item[7]/100,2)
+            allocated.append(item[:8]+(item[8],allocation,line_tax,round(taxable+line_tax,2)))
+        normalized = allocated
+        shipping_tax = round(float(meta["shipping_cost"] or 0)*float(meta["tax_rate"] or 0)/100,2)
         old_lines = [dict(x) for x in db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?)",(po_reference,)).fetchall()]
         snapshot = json.dumps({"header":dict(head),"meta":dict(meta),"lines":old_lines},ensure_ascii=False,default=str)
         next_revision = int(meta["revision_no"] or 1) + 1
@@ -242,13 +258,12 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         db.execute("INSERT INTO purchase_order_revisions VALUES (?,?,?,?,?,?,?,?)",
             ("POREV-"+uuid.uuid4().hex[:12],po_reference,next_revision,revision_reference,snapshot,actor,_now(),str(note)[:1000]))
         db.execute("DELETE FROM po_lines WHERE lower(po_reference)=lower(?)",(po_reference,))
-        for code,desc,qty,price,unit,spec,discount,tax_rate,subtotal,tax,line_total in normalized:
-            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification,discount_rate,tax_rate,line_subtotal,line_tax,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,head["currency"],unit,spec,discount,tax_rate,subtotal,tax,line_total))
+        for code,desc,qty,price,unit,spec,discount,tax_rate,subtotal,overall_discount,tax,line_total in normalized:
+            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification,discount_rate,tax_rate,line_subtotal,line_tax,line_total,overall_discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,head["currency"],unit,spec,discount,tax_rate,subtotal,tax,line_total,overall_discount))
         new_subtotal = sum(x[8] for x in normalized)
-        new_tax = sum(x[9] for x in normalized)
-        if float(meta["discount_amount"] or 0) > new_subtotal: raise ValueError("الخصم المسجل يتجاوز قيمة البنود بعد التعديل.")
-        new_total = round(new_subtotal - float(meta["discount_amount"] or 0) + float(meta["shipping_cost"] or 0) + new_tax,2)
+        new_tax = round(sum(x[10] for x in normalized)+shipping_tax,2)
+        new_total = round(sum(x[11] for x in normalized)+float(meta["shipping_cost"] or 0)+shipping_tax,2)
         db.execute("UPDATE finance_po_meta SET revision_no=?,tax_amount=?,grand_total=? WHERE po_reference=?",
                    (next_revision,new_tax,new_total,head["po_reference"]))
         db.execute("INSERT INTO purchase_order_events VALUES (?,?,?,?,?,?,?)",
@@ -279,9 +294,9 @@ def get_purchase_order(po_reference):
                            (po_reference,)).fetchall()
     result = dict(head)
     result["lines"] = [dict(x) for x in lines]
-    result["po_subtotal"] = round(sum(float(x["line_subtotal"] or (float(x["quantity"])*float(x["unit_price"]))) for x in lines), 2)
-    result["po_tax_total"] = round(sum(float(x["line_tax"] or 0) for x in lines), 2)
-    result["po_total"] = round(float(result.get("grand_total") or (result["po_subtotal"] + result["po_tax_total"])), 2)
+    result["po_subtotal"] = round(sum(float(x["line_subtotal"] or (float(x["quantity"])*float(x["unit_price"]))) for x in lines) - float(result.get("discount_amount") or 0), 2)
+    result["po_tax_total"] = round(float(result.get("tax_amount") or 0), 2)
+    result["po_total"] = round(float(result.get("grand_total") or (result["po_subtotal"] + result["po_tax_total"] + float(result.get("shipping_cost") or 0))), 2)
     return result
 
 
