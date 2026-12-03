@@ -14,10 +14,11 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 
 | Component | Status |
 |---|---|
-| Procurement Manager agent | Routes supplier research and quotation analysis requests; relays results |
+| Procurement Manager agent | Routes supplier research, RFQ and quotation analysis requests; relays results |
 | Supplier Research agent | Secure request handling; live supplier search provider still required |
 | Quotation Analysis agent | Implemented; ranks comparable quotes by total price then lead time |
-| Shared message models | Supplier research and quotation analysis contracts implemented |
+| RFQ agent | Implemented; prepares reviewable RFQ email drafts and checklists |
+| Shared message models | Supplier research, RFQ and quotation analysis contracts implemented |
 | Procurement rules | Currency/quantity validation and human-approval guard implemented |
 | Smoke-test client | Added for end-to-end agent routing checks |
 | CI validation | Python compilation and unit tests; recent runs successful |
@@ -43,6 +44,7 @@ agents/
   procurement_rules.py
   supplier_research.py
   quotation_analysis.py
+  rfq_agent.py
   smoke_test_client.py
 docs/
   AGENTS.md
@@ -71,10 +73,10 @@ See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), 
 ## Important current limitations
 
 - Supplier Research currently returns `research_provider_not_configured`; it does not fabricate suppliers or claim a live search occurred.
-- RFQ, Negotiation, Purchase Order, Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
+- Negotiation, Purchase Order, Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
 - The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
 - The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
 
 ## Development status
 
-The core routing and quotation-analysis foundation is implemented and CI-tested. The full nine-role procurement system is not yet production-ready.
+The core routing, RFQ drafting and quotation-analysis foundation is implemented and CI-tested. The full nine-role procurement system is not yet production-ready.
