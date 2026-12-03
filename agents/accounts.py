@@ -125,7 +125,9 @@ def save_invoice(*, content, content_type, original_name, supplier_name, invoice
     currency = currency.strip().upper()
     if not all((supplier_name, invoice_number, po_reference, invoice_date, due_date, currency)):
         raise ValueError("بيانات المورد والفاتورة وأمر الشراء والتواريخ والعملة مطلوبة.")
-    if total_amount <= 0 or subtotal < 0 or tax_amount < 0 or tax_rate < 0:
+    if total_amount <= 0:
+        raise ValueError("الإجمالي النهائي يجب أن يكون أكبر من صفر.")
+    if subtotal < 0 or tax_amount < 0 or tax_rate < 0:
         raise ValueError("تحقق من الإجمالي والضريبة.")
     try:
         datetime.strptime(invoice_date, "%Y-%m-%d")
