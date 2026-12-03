@@ -15,7 +15,7 @@ h2{font-size:18px;margin:0 0 12px}.hint{color:var(--muted);font-size:13px;margin
 label{display:block;margin:10px 0 5px;color:#d9e4f1}select,textarea,input{width:100%;border:1px solid #34465e;border-radius:9px;background:#0b1422;color:var(--text);padding:11px;font:14px/1.6 ui-monospace,monospace}
 textarea{min-height:280px;direction:ltr;text-align:left;resize:vertical}#response{min-height:170px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.workspace-shortcuts{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}.workspace-shortcuts button{min-height:44px;padding:10px 16px;font-weight:700}button.action{border:1px solid #52657e;border-radius:9px;padding:9px 14px;background:#22354c;color:white;cursor:pointer;font:inherit}button.primary{background:#b48635;color:#111827;border-color:#d6a84f;font-weight:700}
+body[dir="ltr"] nav button{text-align:left}.workspace-shortcuts{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}.workspace-shortcuts button{min-height:44px;padding:10px 16px;font-weight:700}button.action{border:1px solid #52657e;border-radius:9px;padding:9px 14px;background:#22354c;color:white;cursor:pointer;font:inherit}button.primary{background:#b48635;color:#111827;border-color:#d6a84f;font-weight:700}
 .notice{border:1px solid #7b6030;background:#332916;color:#f5dfb1;padding:12px;border-radius:10px;margin:0 0 16px}
 .status{min-height:24px;color:var(--ok);font-size:13px}.bad{color:var(--bad)}.small{font-size:12px;color:var(--muted)}
 footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);font-size:12px}
@@ -494,7 +494,7 @@ function novaApplyLanguage(lang){
   document.documentElement.dir=lang==="ar"?"rtl":"ltr";
   document.body.dir=lang==="ar"?"rtl":"ltr";
   document.querySelectorAll("#nav button").forEach(b=>{});
-  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(node){return node.parentElement && node.parentElement.closest("script,style,textarea,pre,code")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
   let node;
   while((node=walker.nextNode())){
     const raw=node.nodeValue, trimmed=raw.trim();
