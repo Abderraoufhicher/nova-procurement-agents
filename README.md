@@ -42,6 +42,7 @@ agents/
   procurement_protocol.py
   procurement_rules.py
   supplier_research.py
+  smoke_test_client.py
 docs/
   AGENTS.md
 tests/
@@ -62,7 +63,7 @@ README.md
 5. Exchange the two `agent1q...` addresses through the documented environment variables.
 6. Keep the Codespace running while the agents need to process messages; mailbox mode queues messages while disconnected.
 
-See [docs/AGENTS.md](docs/AGENTS.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Important current limitation
 
