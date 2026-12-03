@@ -427,7 +427,8 @@ def match_invoice(invoice_id, actor):
                 issues.append(f"لا يوجد بند PO للصنف {line['item_code']}")
                 results.append({"item_code":line["item_code"],"result":"missing_po"})
                 continue
-            price_ok=abs(float(line["unit_price"])-float(po["unit_price"])) <= max(0.01,abs(float(po["unit_price"]))*0.005)
+            effective_po_price = float(po["unit_price"]) * (1 - float(po["discount_rate"] or 0) / 100)
+            price_ok=abs(float(line["unit_price"])-effective_po_price) <= max(0.01,abs(effective_po_price)*0.005)
             prior_invoiced = db.execute("""SELECT COALESCE(SUM(il.quantity),0) q
                 FROM invoice_lines il JOIN invoices i ON i.invoice_id=il.invoice_id
                 WHERE lower(i.po_reference)=lower(?) AND lower(il.item_code)=lower(?)
@@ -440,7 +441,7 @@ def match_invoice(invoice_id, actor):
             row={"item_code":line["item_code"],"invoice_qty":line["quantity"],
                  "prior_invoiced_qty":float(prior_invoiced),"cumulative_invoiced_qty":cumulative_invoiced,
                  "po_qty":po["quantity"],"received_qty":grn,"invoice_unit_price":line["unit_price"],
-                 "po_unit_price":po["unit_price"],"currency":invoice["currency"],
+                 "po_unit_price":po["unit_price"],"po_effective_unit_price":effective_po_price,"currency":invoice["currency"],
                  "price_match":price_ok,"po_quantity_match":qty_po_ok,
                  "receipt_quantity_match":qty_grn_ok,"currency_match":currency_ok}
             results.append(row)
