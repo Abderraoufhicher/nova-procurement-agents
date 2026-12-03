@@ -226,10 +226,12 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         if code.casefold() in seen: raise ValueError("رمز الصنف مكرر داخل التعديل.")
         seen.add(code.casefold())
         qty, price = float(line.get("quantity", 0)), float(line.get("unit_price", -1))
-        discount, tax_rate = float(line.get("discount_rate",0)), float(line.get("tax_rate",0))
-        if qty <= 0 or price < 0 or discount < 0 or discount > 100 or tax_rate < 0 or tax_rate > 100:
+        discount = float(line.get("discount_rate",0))
+        tax_rate = float(line["tax_rate"]) if line.get("tax_rate") not in (None,"") else None
+        if qty <= 0 or price < 0 or discount < 0 or discount > 100 or (tax_rate is not None and (tax_rate < 0 or tax_rate > 100)):
             raise ValueError("كمية أو سعر أو نسبة خصم/ضريبة البند غير صالحة.")
-        if not all(math.isfinite(x) for x in (qty,price,discount,tax_rate)):
+        numeric_values = (qty,price,discount) if tax_rate is None else (qty,price,discount,tax_rate)
+        if not all(math.isfinite(x) for x in numeric_values):
             raise ValueError("قيم الكمية والسعر والخصم والضريبة يجب أن تكون أرقاماً محدودة.")
         subtotal = qty * price * (1-discount/100)
         normalized.append((code,str(line.get("description",""))[:300],qty,price,
@@ -245,6 +247,7 @@ def revise_purchase_order(po_reference, lines, revision_reference, actor, note="
         if db.execute("SELECT 1 FROM invoices WHERE lower(po_reference)=lower(?) LIMIT 1",(po_reference,)).fetchone():
             raise ValueError("لا يمكن تعديل PO بعد تسجيل فاتورة مرتبطة به؛ يجب معالجة الفاتورة أولاً.")
         if meta["status"] not in ("approved","issued"): raise ValueError("حالة PO لا تسمح بالتعديل.")
+        normalized = [item[:7] + (float(meta["tax_rate"] or 0) if item[7] is None else item[7],) + item[8:] for item in normalized]
         if any(abs(x[7]-float(meta["tax_rate"] or 0)) > 0.0001 for x in normalized):
             raise ValueError("يجب أن تتطابق ضريبة جميع بنود PO المعدل مع نسبة الضريبة الرئيسية.")
         base_subtotal = sum(x[8] for x in normalized)
