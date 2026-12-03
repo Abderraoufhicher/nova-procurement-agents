@@ -322,6 +322,11 @@ def upsert_po_header(*, po_reference, supplier_name, currency, approved_referenc
     if not po_reference.strip() or not supplier_name.strip() or not currency.strip() or not approved_reference.strip():
         raise ValueError("رقم PO والمورد والعملة ومرجع اعتماد أمر الشراء مطلوبة.")
     with _connect() as db:
+        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='finance_po_meta'").fetchone()
+        if exists:
+            locked = db.execute("SELECT status FROM finance_po_meta WHERE lower(po_reference)=lower(?)", (po_reference.strip(),)).fetchone()
+            if locked and locked["status"] in ("approved", "issued", "partially_received", "completed"):
+                raise ValueError("أمر الشراء المعتمد محمي؛ استخدم إجراء تعديل رسمي بإصدار جديد.")
         db.execute("""INSERT INTO po_headers
           (po_reference,supplier_name,currency,approved_reference,updated_by,updated_at)
           VALUES (?,?,?,?,?,?)
@@ -332,11 +337,18 @@ def upsert_po_header(*, po_reference, supplier_name, currency, approved_referenc
            approved_reference.strip(),actor,_now()))
     return {"po_reference":po_reference,"supplier_name":supplier_name,"status":"registered"}
 
-
 def upsert_po_line(*, po_reference, item_code, description, quantity, unit_price, currency, actor):
     if not po_reference.strip() or not item_code.strip() or quantity <= 0 or unit_price < 0:
         raise ValueError("بيانات بند أمر الشراء غير صالحة.")
     with _connect() as db:
+        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='finance_po_meta'").fetchone()
+        if exists:
+            locked = db.execute("SELECT status FROM finance_po_meta WHERE lower(po_reference)=lower(?)", (po_reference.strip(),)).fetchone()
+            if locked and locked["status"] in ("approved", "issued", "partially_received", "completed"):
+                raise ValueError("بنود أمر الشراء المعتمد غير قابلة للتعديل المباشر؛ أنشئ Revision.")
+        header = db.execute("SELECT currency FROM po_headers WHERE lower(po_reference)=lower(?)", (po_reference.strip(),)).fetchone()
+        if not header: raise ValueError("يجب تسجيل رأس أمر الشراء قبل إضافة البنود.")
+        if header["currency"] != currency.strip().upper(): raise ValueError("عملة البند يجب أن تطابق عملة رأس أمر الشراء.")
         db.execute("""INSERT INTO po_lines VALUES (?,?,?,?,?,?,?)
           ON CONFLICT(po_reference,item_code) DO UPDATE SET description=excluded.description,
           quantity=excluded.quantity,unit_price=excluded.unit_price,currency=excluded.currency""",
@@ -344,17 +356,20 @@ def upsert_po_line(*, po_reference, item_code, description, quantity, unit_price
            float(quantity),float(unit_price),currency.strip().upper()))
     return {"po_reference": po_reference, "item_code": item_code, "saved_by": actor}
 
-
 def add_grn_line(*, po_reference, item_code, received_quantity, grn_reference, received_date, actor):
     if not po_reference.strip() or not item_code.strip() or received_quantity <= 0 or not grn_reference.strip():
         raise ValueError("بيانات الاستلام غير صالحة.")
+    try: datetime.strptime(received_date, "%Y-%m-%d")
+    except (TypeError, ValueError) as exc: raise ValueError("تاريخ الاستلام يجب أن يكون YYYY-MM-DD.") from exc
     with _connect() as db:
-        db.execute("INSERT INTO grn_lines VALUES (?,?,?,?,?,?)",
-          ("GRN-"+uuid.uuid4().hex[:10],po_reference.strip(),item_code.strip(),
-           float(received_quantity),grn_reference.strip(),received_date))
-    return {"po_reference": po_reference, "item_code": item_code, "grn_reference": grn_reference,
-            "recorded_by": actor}
-
+        po = db.execute("SELECT quantity FROM po_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?)", (po_reference.strip(),item_code.strip())).fetchone()
+        if not po: raise ValueError("لا يمكن تسجيل استلام لصنف غير موجود في أمر الشراء.")
+        duplicate = db.execute("SELECT 1 FROM grn_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?) AND lower(grn_reference)=lower(?)", (po_reference.strip(),item_code.strip(),grn_reference.strip())).fetchone()
+        if duplicate: raise ValueError("بند الاستلام مسجل مسبقاً لنفس رقم GRN والصنف.")
+        received = db.execute("SELECT COALESCE(SUM(received_quantity),0) q FROM grn_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?)", (po_reference.strip(),item_code.strip())).fetchone()["q"]
+        if float(received)+float(received_quantity) > float(po["quantity"])+1e-6: raise ValueError("كمية الاستلام التراكمية تتجاوز كمية أمر الشراء.")
+        db.execute("INSERT INTO grn_lines VALUES (?,?,?,?,?,?)", ("GRN-"+uuid.uuid4().hex[:10],po_reference.strip(),item_code.strip(),float(received_quantity),grn_reference.strip(),received_date))
+    return {"po_reference": po_reference, "item_code": item_code, "grn_reference": grn_reference, "recorded_by": actor}
 
 def set_invoice_lines(invoice_id, lines, actor):
     invoice = get_invoice(invoice_id)
@@ -421,8 +436,8 @@ def match_invoice(invoice_id, actor):
                  "receipt_quantity_match":qty_grn_ok,"currency_match":currency_ok}
             results.append(row)
             if not price_ok: issues.append(f"اختلاف سعر الصنف {line['item_code']}")
-            if not qty_po_ok: issues.append(f"كمية الفاتورة تتجاوز PO للصنف {line['item_code']}")
-            if not qty_grn_ok: issues.append(f"كمية الفاتورة تتجاوز المستلم GRN للصنف {line['item_code']}")
+            if not qty_po_ok: issues.append(f"إجمالي الكميات المفوترة يتجاوز كمية PO للصنف {line['item_code']}")
+            if not qty_grn_ok: issues.append(f"إجمالي الكميات المفوترة يتجاوز الكمية المستلمة GRN للصنف {line['item_code']}")
             if not currency_ok: issues.append(f"اختلاف العملة للصنف {line['item_code']}")
         lines_total=sum(float(line["line_total"]) for line in lines)
         if lines and abs(lines_total-float(invoice["subtotal"] or invoice["total_amount"])) > max(0.05, float(invoice["total_amount"])*0.005):
