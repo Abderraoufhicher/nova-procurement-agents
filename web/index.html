@@ -24,7 +24,7 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <header><h1>NOVA <span style="color:var(--accent)">/</span> مساحة المشتريات الذكية</h1><p>لوحة إعداد ومراجعة الطلبات — Procurement Workspace</p></header>
 <main>
 <aside class="panel"><h2>الوكلاء والمهام</h2><p class="hint">اختر المهمة لتحميل نموذج مطابق لبروتوكول الرسائل.</p><nav id="nav"></nav></aside>
-<section class="panel">
+<section class="panel"><div id="procurementPanel">
 <div class="notice"><strong>وضع آمن — إعداد ومراجعة فقط.</strong><br>الاتصال متاح عبر بوابة API محمية عند تشغيلها مع مدير المشتريات. أدخل رمز البوابة في الحقل أدناه؛ لا تحفظه الصفحة. أوامر الشراء تبقى مسودات وتتطلب موافقة بشرية.</div>
 <h2 id="taskTitle">بحث الموردين</h2><p class="hint" id="taskHint">أدخل البيانات ثم انسخ JSON لاستخدامه في قناة الوكيل بعد تفعيل الربط الآمن.</p>
 <label for="apiToken">رمز الاتصال السري (Codespaces Secret)</label><input id="apiToken" type="password" autocomplete="off" placeholder="ألصق NOVA_BRIDGE_API_TOKEN هنا — لا تشاركه مع أحد"><p class="small">يُرسل الرمز في ترويسة Authorization فقط، ولا يُحفظ في المتصفح.</p><label for="payload">بيانات الطلب (JSON)</label><textarea id="payload" spellcheck="false"></textarea>
@@ -35,6 +35,38 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <label for="response">رد الوكيل (JSON)</label><textarea id="response" spellcheck="false" placeholder='{"status":"..."}'></textarea>
 <div class="actions"><button class="action" id="review">فحص وعرض النتيجة</button><button class="action" id="clearResponse">مسح</button></div>
 <div class="status" id="reviewStatus" role="status"></div><pre id="pretty" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe8f7"></pre>
+
+</div>
+<div id="accountsPanel" hidden>
+<h2>الحسابات والفواتير — Accounts & Finance</h2>
+<p class="hint">ارفع فاتورة المورد PDF أو التقط صورة بكاميرا الهاتف. الصور المدعومة تُحوّل تلقائياً إلى PDF، ثم تُربط برقم أمر الشراء للمراجعة.</p>
+<div class="notice"><strong>مسار المراجعة:</strong> مستلمة ← مطابقة مع أمر الشراء والاستلام ← اعتماد محاسبي ← جاهزة للدفع ← مدفوعة. التسجيل هنا لا ينفّذ أي دفعة ولا يعتمد الفاتورة تلقائياً.</div>
+<form id="invoiceForm">
+<label for="invoiceFile">ملف الفاتورة (PDF)</label>
+<input id="invoiceFile" type="file" accept="application/pdf,.pdf" required>
+<label for="invoiceCamera">أو تصوير الفاتورة بالهاتف</label>
+<input id="invoiceCamera" type="file" accept="image/*" capture="environment">
+<p class="small">اختر PDF أو صورة واحدة. الصور JPG وPNG وWEBP تتحول إلى ملف PDF داخل النظام. الحد الأقصى 10 MB.</p>
+<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div><label for="invSupplier">اسم المورد</label><input id="invSupplier" required maxlength="160" placeholder="اسم المورد"></div>
+<div><label for="invNumber">رقم الفاتورة</label><input id="invNumber" required maxlength="80" placeholder="INV-0001"></div>
+<div><label for="invPO">رقم أمر الشراء PO</label><input id="invPO" required maxlength="80" placeholder="PO-0001"></div>
+<div><label for="invCurrency">العملة</label><select id="invCurrency" required><option value="AED">AED</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="SAR">SAR</option><option value="OMR">OMR</option><option value="DZD">DZD</option></select></div>
+<div><label for="invDate">تاريخ الفاتورة</label><input id="invDate" type="date" required></div>
+<div><label for="invDue">تاريخ الاستحقاق</label><input id="invDue" type="date" required></div>
+<div style="grid-column:1/-1"><label for="invTotal">إجمالي الفاتورة</label><input id="invTotal" type="number" min="0.01" step="0.01" required placeholder="0.00"></div>
+</div>
+<div class="actions"><button class="action primary" type="submit">رفع الفاتورة وربطها بأمر الشراء</button><button class="action" type="button" id="clearInvoice">مسح البيانات</button></div>
+</form>
+<div class="status" id="invoiceStatus" role="status"></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+<h2>سجل فواتير الموردين</h2>
+<label for="filterPO">تصفية حسب رقم أمر الشراء</label>
+<input id="filterPO" placeholder="مثال: PO-0001">
+<div class="actions"><button class="action" id="refreshInvoices" type="button">تحديث السجل</button></div>
+<div id="invoiceList" class="small">أدخل رمز الاتصال ثم اضغط تحديث السجل.</div>
+<p class="small">حالة الفاتورة عند الرفع: بانتظار مراجعة الحسابات. المطابقة التلقائية مع كميات الاستلام وأصناف أمر الشراء غير مفعّلة بعد؛ يجب على الموظف مراجعتها واعتمادها يدوياً.</p>
+</div>
 </section></main>
 <footer>لا تُدخل Seeds أو مفاتيح خاصة بالوكلاء. رمز البوابة يُدخل مؤقتاً ولا يُحفظ. استخدم HTTPS أو رابط Codespaces الآمن، ولا تشارك الرمز.</footer>
 <script>
@@ -51,13 +83,37 @@ const templates = [
 let selected=templates[0];
 const nav=document.getElementById("nav"),payload=document.getElementById("payload");
 function load(t){selected=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.id===t.id));document.getElementById("taskTitle").textContent=t.name;document.getElementById("taskHint").textContent=t.hint;payload.value=JSON.stringify(t.data,null,2);document.getElementById("status").textContent="";}
-templates.forEach(t=>{const b=document.createElement("button");b.textContent=t.name;b.dataset.id=t.id;b.onclick=()=>load(t);nav.appendChild(b)});
+templates.forEach(t=>{const b=document.createElement("button");b.textContent=t.name;b.dataset.id=t.id;b.onclick=()=>showProcurement(t);nav.appendChild(b)});
+const accountsNav=document.createElement("button");accountsNav.textContent="الحسابات والفواتير";accountsNav.id="accountsNav";accountsNav.onclick=showAccounts;nav.appendChild(accountsNav);
+function showProcurement(t){document.getElementById("procurementPanel").hidden=false;document.getElementById("accountsPanel").hidden=true;accountsNav.classList.remove("active");load(t)}
+function showAccounts(){document.getElementById("procurementPanel").hidden=true;document.getElementById("accountsPanel").hidden=false;document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));accountsNav.classList.add("active")}
 function parsed(el){return JSON.parse(el.value)}
 document.getElementById("validate").onclick=()=>{try{const v=parsed(payload);if(!v.request_id||typeof v.request_id!=="string")throw Error("request_id مطلوب كنص");document.getElementById("status").textContent="JSON صحيح — request_id موجود.";document.getElementById("status").className="status"}catch(e){document.getElementById("status").textContent="خطأ: "+e.message;document.getElementById("status").className="status bad"}};
 document.getElementById("copy").onclick=async()=>{try{parsed(payload);await navigator.clipboard.writeText(payload.value);document.getElementById("status").textContent="تم نسخ الطلب."}catch(e){document.getElementById("status").textContent="تعذر النسخ أو JSON غير صالح: "+e.message;document.getElementById("status").className="status bad"}};
 document.getElementById("download").onclick=()=>{try{parsed(payload);const a=document.createElement("a"),u=URL.createObjectURL(new Blob([payload.value],{type:"application/json"}));a.href=u;a.download=selected.id+"-request.json";a.click();URL.revokeObjectURL(u);document.getElementById("status").textContent="تم تجهيز ملف JSON للتنزيل."}catch(e){document.getElementById("status").textContent="JSON غير صالح: "+e.message;document.getElementById("status").className="status bad"}};
-document.getElementById("reset").onclick=()=>load(selected);\ndocument.getElementById("send").onclick=async()=>{const status=document.getElementById("status");try{const token=document.getElementById("apiToken").value.trim();if(!token)throw Error("أدخل رمز الاتصال أولاً.");const data=parsed(payload);if(!data.request_id)throw Error("request_id مطلوب.");status.textContent="جارٍ إرسال الطلب إلى مدير المشتريات…";status.className="status";const response=await fetch("/api/tasks/"+encodeURIComponent(selected.id),{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.detail||("HTTP "+response.status));document.getElementById("response").value=JSON.stringify(result,null,2);document.getElementById("pretty").textContent=JSON.stringify(result,null,2);document.getElementById("reviewStatus").textContent="وصل رد مدير المشتريات. راجع النتيجة قبل أي إجراء.";status.textContent="تم استلام الرد بنجاح."; }catch(e){status.textContent="تعذر الإرسال: "+e.message;status.className="status bad"}};
+document.getElementById("reset").onclick=()=>showProcurement(selected);\ndocument.getElementById("send").onclick=async()=>{const status=document.getElementById("status");try{const token=document.getElementById("apiToken").value.trim();if(!token)throw Error("أدخل رمز الاتصال أولاً.");const data=parsed(payload);if(!data.request_id)throw Error("request_id مطلوب.");status.textContent="جارٍ إرسال الطلب إلى مدير المشتريات…";status.className="status";const response=await fetch("/api/tasks/"+encodeURIComponent(selected.id),{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.detail||("HTTP "+response.status));document.getElementById("response").value=JSON.stringify(result,null,2);document.getElementById("pretty").textContent=JSON.stringify(result,null,2);document.getElementById("reviewStatus").textContent="وصل رد مدير المشتريات. راجع النتيجة قبل أي إجراء.";status.textContent="تم استلام الرد بنجاح."; }catch(e){status.textContent="تعذر الإرسال: "+e.message;status.className="status bad"}};
 document.getElementById("review").onclick=()=>{try{const v=parsed(document.getElementById("response"));document.getElementById("pretty").textContent=JSON.stringify(v,null,2);document.getElementById("reviewStatus").textContent="تم تحليل الرد. راجع الحقول والحالة قبل أي إجراء.";document.getElementById("reviewStatus").className="status"}catch(e){document.getElementById("reviewStatus").textContent="رد غير صالح بصيغة JSON: "+e.message;document.getElementById("reviewStatus").className="status bad";document.getElementById("pretty").textContent=""}};
 document.getElementById("clearResponse").onclick=()=>{document.getElementById("response").value="";document.getElementById("pretty").textContent="";document.getElementById("reviewStatus").textContent=""};
 load(selected);
+
+const invoiceForm=document.getElementById("invoiceForm");
+document.getElementById("clearInvoice").onclick=()=>{invoiceForm.reset();document.getElementById("invoiceStatus").textContent=""};
+invoiceForm.addEventListener("submit",async e=>{e.preventDefault();const status=document.getElementById("invoiceStatus");try{
+const token=document.getElementById("apiToken").value.trim();if(!token)throw Error("أدخل رمز الاتصال الموجود أعلى الصفحة أولاً.");
+const pdf=document.getElementById("invoiceFile").files[0],photo=document.getElementById("invoiceCamera").files[0],file=pdf||photo;if(!file)throw Error("اختر ملف PDF أو التقط صورة للفاتورة.");
+if(pdf&&photo)throw Error("اختر PDF أو صورة واحدة فقط.");
+const data=new FormData();data.append("file",file);data.append("supplier_name",document.getElementById("invSupplier").value);data.append("invoice_number",document.getElementById("invNumber").value);data.append("po_reference",document.getElementById("invPO").value);data.append("invoice_date",document.getElementById("invDate").value);data.append("due_date",document.getElementById("invDue").value);data.append("currency",document.getElementById("invCurrency").value);data.append("total_amount",document.getElementById("invTotal").value);
+status.textContent="جارٍ رفع الفاتورة وحفظ نسخة PDF…";status.className="status";
+const res=await fetch("/api/accounts/invoices",{method:"POST",headers:{"Authorization":"Bearer "+token},body:data});const result=await res.json();if(!res.ok)throw Error(result.detail||("HTTP "+res.status));
+status.textContent="تم رفع الفاتورة وحفظها بحالة: بانتظار مراجعة الحسابات. رقم السجل: "+result.invoice.invoice_id;invoiceForm.reset();await refreshInvoices();
+}catch(err){status.textContent="تعذر رفع الفاتورة: "+err.message;status.className="status bad"}});
+async function refreshInvoices(){const box=document.getElementById("invoiceList"),token=document.getElementById("apiToken").value.trim();if(!token){box.textContent="أدخل رمز الاتصال أولاً.";return}
+box.textContent="جارٍ تحميل السجل…";try{const q=document.getElementById("filterPO").value.trim();const res=await fetch("/api/accounts/invoices"+(q?"?po_reference="+encodeURIComponent(q):""),{headers:{"Authorization":"Bearer "+token}});const data=await res.json();if(!res.ok)throw Error(data.detail||"تعذر تحميل السجل");if(!data.invoices.length){box.textContent="لا توجد فواتير مسجلة.";return}
+const table=document.createElement("table");table.style.cssText="width:100%;border-collapse:collapse;margin-top:12px;text-align:right";
+const head=document.createElement("tr");["الفاتورة","المورد","أمر الشراء","التاريخ","الإجمالي","الحالة","الملف"].forEach(v=>{const th=document.createElement("th");th.textContent=v;th.style.cssText="padding:8px;border-bottom:1px solid var(--line)";head.appendChild(th)});table.appendChild(head);
+data.invoices.forEach(inv=>{const tr=document.createElement("tr");[inv.invoice_number,inv.supplier_name,inv.po_reference,inv.invoice_date,inv.total_amount+" "+inv.currency,inv.status].forEach(v=>{const td=document.createElement("td");td.textContent=v;td.style.cssText="padding:8px;border-bottom:1px solid var(--line)";tr.appendChild(td)});const td=document.createElement("td"),btn=document.createElement("button");btn.className="action";btn.textContent="تحميل PDF";btn.onclick=()=>downloadInvoice(inv.invoice_id,inv.invoice_number);td.appendChild(btn);tr.appendChild(td);table.appendChild(tr)});box.replaceChildren(table);
+}catch(err){box.textContent="خطأ: "+err.message}}
+async function downloadInvoice(id,name){const token=document.getElementById("apiToken").value.trim();try{const res=await fetch("/api/accounts/invoices/"+encodeURIComponent(id)+"/file",{headers:{"Authorization":"Bearer "+token}});if(!res.ok)throw Error("تعذر تنزيل الملف");const blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name+".pdf";a.click();URL.revokeObjectURL(url)}catch(e){document.getElementById("invoiceStatus").textContent=e.message}}
+document.getElementById("refreshInvoices").onclick=refreshInvoices;
+
 </script></body></html>
