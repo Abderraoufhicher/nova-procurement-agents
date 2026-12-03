@@ -1,46 +1,40 @@
 # NOVA Procurement AI Agents
 
-A browser-managed, modular procurement assistant built with Python and Fetch.ai uAgents.
+A modular procurement assistant built with Python and Fetch.ai uAgents, with a browser workspace and an authenticated API bridge.
 
 ## Project constraints
 
 - Browser-based development and management; no software installation on the user's computer.
-- Use GitHub Codespaces and Agentverse only within available free allowances.
-- No paid API, subscription, or deployment service may be enabled without the user's explicit approval.
-- Keep all seed phrases and credentials in deployment environment secrets. Never commit them.
+- GitHub Codespaces and Agentverse only within available free allowances.
+- No paid API, subscription, or deployment service without explicit approval.
+- All agent seeds and bridge credentials stay in private Codespaces secrets.
 - Human approval is mandatory before purchase orders, supplier commitments, or financial actions.
 
-## Current implementation
+## Implemented components
 
-| Component | Status |
+| Component | Current status |
 |---|---|
-| Procurement Manager agent | Routes all eight specialist request types and relays results |
-| Supplier Research agent | Secure request handling; live supplier search provider still required |
-| Quotation Analysis agent | Implemented; ranks comparable quotes by total price then lead time |
-| RFQ agent | Implemented; prepares reviewable RFQ email drafts and checklists |
-| Negotiation agent | Implemented; prepares human-reviewed counteroffer drafts from user-supplied targets |
-| Purchase Order agent | Implemented; creates drafts only and hard-blocks release pending human approval |
-| Follow-up agent | Implemented; records PO status and flags overdue promised dates |
-| Inventory agent | Implemented; records stock and calculates reorder review alerts |
-| Demand Forecast agent | Implemented; transparent moving-average baseline and reorder-point estimate |
-| Shared message models | Contracts for all specialist workflows implemented |
-| Procurement rules | Currency/quantity validation and human-approval guard implemented |
-| Smoke-test client | Added for end-to-end agent routing checks |
-| Browser workspace | Connected to authenticated API bridge with bearer token and response review |
-| CI validation | Python compilation and unit tests; latest checked run #78 succeeded |
-
-## Remaining integration work
-
-- Connect a verified supplier discovery provider and capture source URLs and retrieval timestamps.
-- Build and secure a private bridge between the browser workspace and the Procurement Manager.
-- Complete authorized human approval workflow and audit trail for purchase orders.
-- Add external integrations only after selecting a free/approved provider and defining access controls.
+| Procurement Manager | Routes eight specialist request types; native message handlers and synchronous query handlers |
+| Supplier Research | Optional no-key DDGS public search; results carry source URL/time and are explicitly unverified |
+| Quotation Analysis | Compares normalized quotations by comparable total price and delivery time |
+| RFQ | Prepares RFQ drafts and checklists; does not email suppliers |
+| Negotiation | Prepares counteroffer drafts; does not contact suppliers |
+| Purchase Order | Draft only; Manager forces `approval_required=true` and `release_allowed=false` |
+| Follow-up | Tracks PO updates and overdue promised dates |
+| Inventory | Reorder review alerts and suggested quantities |
+| Demand Forecast | Transparent moving-average and reorder-point baseline |
+| Browser workspace | Eight workflow forms, JSON validation, bearer-authenticated submission, response review |
+| API bridge | Same-origin FastAPI app, bearer auth, constant-time token comparison, request limits, rate limit and bounded manager timeout |
+| Audit log | SQLite metadata-only event trail; never stores request payloads or secrets |
+| Configuration checker | Validates required unique seeds, Agentverse addresses and bridge token without printing secret values |
+| CI | Installs dependencies, imports the bridge, compiles Python and runs unit tests |
 
 ## Repository structure
 
 ```text
 agents/
-  __init__.py
+  api_bridge.py
+  audit_log.py
   procurement_manager.py
   procurement_protocol.py
   procurement_rules.py
@@ -53,6 +47,8 @@ agents/
   inventory_agent.py
   demand_forecast_agent.py
   smoke_test_client.py
+scripts/
+  check_env.py
 web/
   index.html
 docs/
@@ -63,6 +59,7 @@ docs/
 tests/
   test_procurement_rules.py
   test_agent_configuration.py
+  test_workspace.py
 .github/workflows/
   validate.yml
 .env.example
@@ -70,25 +67,29 @@ requirements.txt
 README.md
 ```
 
-## Browser-only setup
+## Browser-only deployment
 
-1. Open the repository in GitHub Codespaces from the browser.
-2. Create the Python environment and install `requirements.txt` inside the Codespace only.
-3. Configure separate private agent seeds as environment secrets.
-4. Run each agent in Codespaces and connect it to Agentverse using its Inspector link and **Connect → Mailbox**.
-5. Exchange the `agent1q...` addresses through the documented environment variables.
-6. Keep the Codespace running while agents need to process messages; mailbox mode queues messages while disconnected.
+1. Open this repository in GitHub Codespaces.
+2. Add all private seeds, Agentverse addresses and `NOVA_BRIDGE_API_TOKEN` as Codespaces secrets.
+3. Install requirements inside the Codespace, then run `python scripts/check_env.py`.
+4. Start each specialist, register it in Agentverse using **Connect → Mailbox**, and set its address for the Manager.
+5. Start the Manager and then the bridge:
+   ```bash
+   uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
+   ```
+6. Open forwarded port 8080 and enter the bridge token in the page's password field.
 
-The static workspace can be previewed in Codespaces without installing anything on the user's device. See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), and [docs/SECURITY.md](docs/SECURITY.md).
+Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
-## Important current limitations
+## Safety and limitations
 
-- Supplier Research uses optional no-key public web discovery through DuckDuckGo. Results are leads only, explicitly unverified, and include source URLs and retrieval timestamps.
-- The browser workspace submits validated requests through `agents/api_bridge.py`; the bridge requires a 32+ character bearer token and calls the Manager query interface. Live end-to-end operation still requires Codespaces secrets and Agentverse mailbox registration.
-- The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
-- The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
-- The repository is currently public. Review repository visibility and rotate any seed that may have been used in earlier commits.
+- Supplier search is public-web lead discovery, not supplier verification. Validate legal identity, product specifications, MTC/certificates, stock, contact details and delivery independently.
+- The bridge is intended to be served from the same private Codespaces origin as the UI. Keep the forwarded port private and use HTTPS.
+- The SQLite audit trail stores metadata only and is local to the Codespace; it is not a production backup.
+- Purchase orders remain drafts. There is no automated PO release, payment or supplier commitment.
+- CI validates installation/imports, compilation and unit tests. It does not prove that the user's Agentverse mailboxes or live Codespace are configured.
+- The repository is currently public. Make it private if it will contain operational code or business data. Because earlier history included hard-coded seed phrases, rotate any such seed ever used; changing visibility alone does not invalidate old credentials.
 
-## Development status
+## Current delivery state
 
-The nine-agent code foundation and static browser workspace are implemented. CI checks compile Python and run unit tests; this is not an end-to-end Agentverse test. Agentverse runtime validation, secret configuration, persistent audit storage, and full PO approval workflow remain. The system is not production-ready. The system is not production-ready.
+The source code for the nine agents, browser workspace, authenticated bridge, supplier lead discovery adapter, environment checker and metadata audit log is committed. The project still needs private Codespaces secrets, mailbox registration, running processes and a real end-to-end smoke test before operational use. Durable business records, user roles and a formal multi-person approval workflow remain future production work. Not production-ready.
