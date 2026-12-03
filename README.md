@@ -56,11 +56,11 @@ README.md
 ## Browser-only setup
 
 1. Open the repository in GitHub Codespaces from the browser.
-2. Use the Codespaces terminal to create a virtual environment and install `requirements.txt`; this does not install software on the user's computer.
-3. Configure the required seed phrases as Codespaces secrets or environment variables. Never paste real seed phrases into source files or chat.
-4. Deploy the agents through Agentverse using its current browser workflow and free allowance.
-5. Copy each deployed agent address into the corresponding environment variable.
-6. Run the GitHub Actions validation workflow and review its result before continuing.
+2. Create the Python environment and install `requirements.txt` inside the Codespace only.
+3. Configure separate private agent seeds as environment secrets.
+4. Run each agent in Codespaces and connect it to Agentverse using its Inspector link and **Connect → Mailbox**.
+5. Exchange the two `agent1q...` addresses through the documented environment variables.
+6. Keep the Codespace running while the agents need to process messages; mailbox mode queues messages while disconnected.
 
 See [docs/AGENTS.md](docs/AGENTS.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
