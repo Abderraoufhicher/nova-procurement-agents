@@ -229,7 +229,7 @@ async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) 
             raise ValueError("rfq_id, request_number and at least one item are required")
         if not message.company_id.strip() or not message.purchase_request_id.strip():
             raise ValueError("company_id and purchase_request_id are required for platform event tracking")
-        _require_platform_company(message.company_id)
+        await asyncio.to_thread(_require_platform_company, message.company_id)
     except HTTPException:
         raise
     except Exception as exc:
@@ -296,7 +296,7 @@ async def submit_task(
         company_id = str(payload.get("company_id", "")).strip()
         if not company_id:
             raise ValueError("company_id is required for platform event tracking")
-        _require_platform_company(company_id)
+        await asyncio.to_thread(_require_platform_company, company_id)
         # Platform metadata is deliberately kept out of the uAgents protocol model.
         agent_payload = {key: value for key, value in payload.items() if key not in ("company_id", "rfq_id")}
         message = model_type.model_validate(agent_payload)
