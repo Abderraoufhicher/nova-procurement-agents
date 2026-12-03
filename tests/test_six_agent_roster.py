@@ -26,8 +26,8 @@ def test_public_bridge_excludes_supplier_research_and_rfq_management():
     source = (ROOT / "agents/api_bridge.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     task_assign = next(node.value for node in ast.walk(tree) if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "TASK_MODELS" for t in node.targets))
-    tasks = ast.literal_eval(task_assign)
-    assert set(tasks) == {"quotes", "negotiation", "po", "followup", "inventory", "forecast"}
+    tasks = {ast.literal_eval(key) for key in task_assign.keys}
+    assert tasks == {"quotes", "negotiation", "po", "followup", "inventory", "forecast"}
     assert "supplier" not in tasks
     assert "rfq" not in tasks
 
