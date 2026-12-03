@@ -8,13 +8,14 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import sqlite3
 import time
 from collections import defaultdict, deque
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi import File, Form, UploadFile
+from fastapi import File, Form, UploadFile, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from uagents_core.envelope import Envelope
@@ -23,6 +24,7 @@ from uagents.communication import send_sync_message
 from uagents_core.identity import generate_user_address
 
 from agents.audit_log import record_api_event
+from agents import accounts
 from agents.accounts import (MAX_INVOICE_BYTES, get_invoice, invoice_path, list_invoices, save_invoice)
 from agents.procurement_protocol import (
     DemandForecastRequest,
@@ -166,45 +168,114 @@ async def submit_task(
 
 
 
+
+def current_accounts_user(request: Request) -> dict[str, str]:
+    user = accounts.read_session(request.cookies.get("nova_accounts_session", ""))
+    if not user:
+        raise HTTPException(status_code=401, detail="يلزم تسجيل الدخول إلى قسم الحسابات.")
+    return user
+
+
+def require_accounts_role(user: dict[str, str], *roles: str):
+    if user["role"] not in roles:
+        raise HTTPException(status_code=403, detail="ليست لديك صلاحية لتنفيذ هذه العملية.")
+
+
+@app.get("/api/accounts/bootstrap-status")
+async def accounts_bootstrap_status():
+    return {"bootstrap_required": accounts.user_count() == 0,
+            "session_configured": len(accounts.SESSION_SECRET) >= 32}
+
+
+@app.post("/api/accounts/bootstrap")
+async def accounts_bootstrap(request: Request, response: Response):
+    if accounts.user_count():
+        raise HTTPException(status_code=409, detail="تم إعداد أول مستخدم مسبقاً.")
+    bootstrap_key = os.getenv("NOVA_ACCOUNTS_BOOTSTRAP_KEY", "")
+    supplied = request.headers.get("x-accounts-bootstrap-key", "")
+    if len(bootstrap_key) < 24 or not hmac.compare_digest(bootstrap_key, supplied):
+        raise HTTPException(status_code=403, detail="مفتاح التهيئة غير صالح أو غير مضبوط.")
+    data = await request.json()
+    try:
+        user = accounts.create_user(data["username"], data["password"], "accounts_manager")
+        token = accounts.create_session(user)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    response.set_cookie("nova_accounts_session", token, httponly=True, secure=True,
+                        samesite="strict", max_age=accounts.SESSION_TTL, path="/api/accounts")
+    return {"user": user, "message": "تم إنشاء مدير الحسابات الأول."}
+
+
+@app.post("/api/accounts/login")
+async def accounts_login(request: Request, response: Response):
+    data = await request.json()
+    user = accounts.verify_user(str(data.get("username", "")), str(data.get("password", "")))
+    if not user:
+        raise HTTPException(status_code=401, detail="اسم المستخدم أو كلمة المرور غير صحيحة.")
+    try:
+        token = accounts.create_session(user)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    response.set_cookie("nova_accounts_session", token, httponly=True, secure=True,
+                        samesite="strict", max_age=accounts.SESSION_TTL, path="/api/accounts")
+    return {"user": user}
+
+
+@app.post("/api/accounts/logout")
+async def accounts_logout(response: Response):
+    response.delete_cookie("nova_accounts_session", path="/api/accounts",
+                           httponly=True, secure=True, samesite="strict")
+    return {"status": "logged_out"}
+
+
+@app.get("/api/accounts/me")
+async def accounts_me(user: dict = Depends(current_accounts_user)):
+    return {"user": user}
+
+
+@app.post("/api/accounts/users")
+async def accounts_add_user(request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        created = accounts.add_user(str(data["username"]), str(data["password"]), str(data["role"]))
+        return {"user": created}
+    except (KeyError, ValueError, sqlite3.IntegrityError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.post("/api/accounts/invoices")
 async def upload_invoice(
     file: UploadFile = File(...),
-    supplier_name: str = Form(...),
-    invoice_number: str = Form(...),
-    po_reference: str = Form(...),
-    invoice_date: str = Form(...),
-    due_date: str = Form(...),
-    currency: str = Form(...),
-    total_amount: float = Form(...),
-    _token: str = Depends(authenticate),
+    supplier_name: str = Form(...), invoice_number: str = Form(...),
+    po_reference: str = Form(...), invoice_date: str = Form(...),
+    due_date: str = Form(...), currency: str = Form(...),
+    total_amount: float = Form(...), subtotal: float = Form(0),
+    tax_amount: float = Form(0), tax_rate: float = Form(0),
+    user: dict = Depends(current_accounts_user),
 ) -> dict[str, Any]:
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
     content = await file.read(MAX_INVOICE_BYTES + 1)
     try:
         record = save_invoice(
             content=content, content_type=file.content_type or "",
-            original_name=file.filename or "invoice",
-            supplier_name=supplier_name, invoice_number=invoice_number,
-            po_reference=po_reference, invoice_date=invoice_date,
-            due_date=due_date, currency=currency, total_amount=total_amount,
-        )
+            original_name=file.filename or "invoice", supplier_name=supplier_name,
+            invoice_number=invoice_number, po_reference=po_reference,
+            invoice_date=invoice_date, due_date=due_date, currency=currency,
+            total_amount=total_amount, subtotal=subtotal, tax_amount=tax_amount,
+            tax_rate=tax_rate, uploaded_by=user["username"])
         return {"status": "received_pending_review", "invoice": record}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/accounts/invoices")
-async def get_invoices(
-    po_reference: str = "",
-    _token: str = Depends(authenticate),
-) -> dict[str, Any]:
+async def get_invoices(po_reference: str = "", user: dict = Depends(current_accounts_user)):
     return {"invoices": list_invoices(po_reference)}
 
 
 @app.get("/api/accounts/invoices/{invoice_id}/file")
-async def download_invoice(
-    invoice_id: str,
-    _token: str = Depends(authenticate),
-):
+async def download_invoice(invoice_id: str, user: dict = Depends(current_accounts_user)):
     try:
         record = get_invoice(invoice_id)
         path = invoice_path(invoice_id)
@@ -212,6 +283,82 @@ async def download_invoice(
         raise HTTPException(status_code=404, detail="Invoice file not found.")
     return FileResponse(path, media_type="application/pdf",
                         filename=f"{record['invoice_number']}.pdf")
+
+
+@app.post("/api/accounts/po-lines")
+async def save_po_line(request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        return accounts.upsert_po_line(po_reference=data["po_reference"], item_code=data["item_code"],
+            description=data.get("description",""), quantity=float(data["quantity"]),
+            unit_price=float(data["unit_price"]), currency=data["currency"], actor=user["username"])
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/accounts/grn-lines")
+async def save_grn_line(request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        return accounts.add_grn_line(po_reference=data["po_reference"], item_code=data["item_code"],
+            received_quantity=float(data["received_quantity"]), grn_reference=data["grn_reference"],
+            received_date=data.get("received_date", ""), actor=user["username"])
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/accounts/invoices/{invoice_id}/lines")
+async def save_invoice_lines(invoice_id: str, request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_clerk", "accounts_manager")
+    data = await request.json()
+    try:
+        return accounts.set_invoice_lines(invoice_id, data.get("lines", []), user["username"])
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/accounts/invoices/{invoice_id}/review")
+async def review_invoice(invoice_id: str, request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        record = accounts.review_invoice(invoice_id, data["action"], user["username"],
+                                          data.get("note",""), data.get("reference",""))
+        return {"invoice": record}
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/accounts/invoices/{invoice_id}/schedule")
+async def schedule_invoice_payment(invoice_id: str, request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        return accounts.schedule_payment(invoice_id, float(data["amount"]), data["due_date"], user["username"])
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/accounts/invoices/{invoice_id}/record-payment")
+async def record_invoice_payment(invoice_id: str, request: Request, user: dict = Depends(current_accounts_user)):
+    require_accounts_role(user, "accounts_manager")
+    data = await request.json()
+    try:
+        return {"invoice": accounts.record_payment(invoice_id, data["payment_reference"], user["username"])}
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/accounts/invoices/{invoice_id}/history")
+async def get_invoice_history(invoice_id: str, user: dict = Depends(current_accounts_user)):
+    return {"events": accounts.invoice_history(invoice_id)}
+
+
+@app.get("/api/accounts/reports")
+async def get_accounts_reports(user: dict = Depends(current_accounts_user)):
+    return accounts.accounts_reports()
 
 
 app.mount("/", StaticFiles(directory="web", html=True), name="workspace")
