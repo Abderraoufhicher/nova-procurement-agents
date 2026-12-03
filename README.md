@@ -26,7 +26,7 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 | Shared message models | Contracts for all specialist workflows implemented |
 | Procurement rules | Currency/quantity validation and human-approval guard implemented |
 | Smoke-test client | Added for end-to-end agent routing checks |
-| Browser workspace | Added: eight JSON request templates, validation, copy/download, and response review; no live connection yet |
+| Browser workspace | Connected to authenticated API bridge with bearer token and response review |
 | CI validation | Python compilation and unit tests; latest checked run #78 succeeded |
 
 ## Remaining integration work
@@ -83,12 +83,12 @@ The static workspace can be previewed in Codespaces without installing anything 
 
 ## Important current limitations
 
-- Supplier Research currently returns `research_provider_not_configured`; it does not fabricate suppliers or claim a live search occurred.
-- The browser workspace currently prepares and reviews JSON only. It does not transmit requests to agents.
+- Supplier Research uses optional no-key public web discovery through DuckDuckGo. Results are leads only, explicitly unverified, and include source URLs and retrieval timestamps.
+- The browser workspace submits validated requests through `agents/api_bridge.py`; the bridge requires a 32+ character bearer token and calls the Manager query interface. Live end-to-end operation still requires Codespaces secrets and Agentverse mailbox registration.
 - The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
 - The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
 - The repository is currently public. Review repository visibility and rotate any seed that may have been used in earlier commits.
 
 ## Development status
 
-The nine-agent code foundation and static browser workspace are implemented. CI checks compile Python and run unit tests; this is not an end-to-end Agentverse test. Live supplier discovery, authenticated browser-to-agent messaging, full approval workflow, and production controls remain. The system is not production-ready.
+The nine-agent code foundation and static browser workspace are implemented. CI checks compile Python and run unit tests; this is not an end-to-end Agentverse test. Agentverse runtime validation, secret configuration, persistent audit storage, and full PO approval workflow remain. The system is not production-ready. The system is not production-ready.
