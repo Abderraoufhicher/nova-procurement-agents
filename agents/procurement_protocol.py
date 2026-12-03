@@ -2,7 +2,7 @@ from uagents import Model
 
 
 class SupplierCandidate(Model):
-    """A supplier record. Populate only with verified source information."""
+    """A public discovery lead; verification_status must remain explicit."""
     company_name: str
     country: str
     website: str
