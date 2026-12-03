@@ -149,3 +149,46 @@ class FollowUpUpdateResponse(Model):
     alert: str
     summary: str
     next_action: str
+
+
+class InventoryUpdateRequest(Model):
+    request_id: str
+    item_code: str
+    material: str
+    location: str
+    on_hand: float
+    minimum_stock: float
+    reorder_quantity: float
+    unit: str
+
+
+class InventoryUpdateResponse(Model):
+    request_id: str
+    item_code: str
+    status: str
+    on_hand: float
+    reorder_required: bool
+    suggested_reorder_quantity: float
+    alert: str
+
+
+class DemandForecastRequest(Model):
+    request_id: str
+    material: str
+    monthly_consumption: list[float]
+    lead_time_days: int
+    safety_stock: float
+    current_stock: float
+    unit: str
+
+
+class DemandForecastResponse(Model):
+    request_id: str
+    material: str
+    status: str
+    average_monthly_consumption: float
+    estimated_lead_time_demand: float
+    reorder_point: float
+    suggested_replenishment: float
+    unit: str
+    explanation: str
