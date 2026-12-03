@@ -189,6 +189,8 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         if existing and existing["supplier_id"] != supplier_id: raise ValueError("لا يمكن تغيير المورد لأمر شراء مسجل.")
         if existing: raise ValueError("أمر الشراء مسجل بالفعل؛ لا يمكن استبدال بياناته بعد الاعتماد.")
         pr_reference = _clean(pr_reference, "مرجع طلب الشراء PR", 100)
+        pr_table = db.execute("SELECT 1 FROM sqlite_master WHERE type=? AND name=?", ("table","purchase_requests")).fetchone()
+        if not pr_table: raise ValueError("طلب الشراء PR غير موجود أو لم يتم اعتماده وتحويله.")
         pr = db.execute("SELECT status,po_reference FROM purchase_requests WHERE request_id=?", (pr_reference,)).fetchone()
         if not pr or pr["status"] != "converted_to_po":
             raise ValueError("يجب تحويل طلب الشراء المعتمد إلى رقم PO أولاً.")
