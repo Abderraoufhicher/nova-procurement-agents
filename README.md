@@ -14,7 +14,7 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 
 | Component | Status |
 |---|---|
-| Procurement Manager agent | Routes supplier research, RFQ and quotation analysis requests; relays results |
+| Procurement Manager agent | Routes all eight specialist request types and relays results |
 | Supplier Research agent | Secure request handling; live supplier search provider still required |
 | Quotation Analysis agent | Implemented; ranks comparable quotes by total price then lead time |
 | RFQ agent | Implemented; prepares reviewable RFQ email drafts and checklists |
@@ -23,19 +23,17 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 | Follow-up agent | Implemented; records PO status and flags overdue promised dates |
 | Inventory agent | Implemented; records stock and calculates reorder review alerts |
 | Demand Forecast agent | Implemented; transparent moving-average baseline and reorder-point estimate |
-| Shared message models | Supplier research, RFQ and quotation analysis contracts implemented |
+| Shared message models | Contracts for all specialist workflows implemented |
 | Procurement rules | Currency/quantity validation and human-approval guard implemented |
 | Smoke-test client | Added for end-to-end agent routing checks |
 | CI validation | Python compilation and unit tests; recent runs successful |
 
-## Planned specialist agents
+## Remaining integration work
 
-1. Procurement Manager — coordinates workflow and agent requests.
-2. Supplier Research — add verified live supplier discovery and source capture.
-4. Purchase Order — prepare drafts; cannot release without human approval.
-5. Follow-up — track order confirmations and delivery updates.
-6. Inventory Management — monitor stock and reorder thresholds.
-7. Demand Forecasting — forecast material requirements from supplied history.
+- Connect a verified supplier discovery provider and capture source URLs and retrieval timestamps.
+- Build the browser-based procurement workspace for submitting and reviewing tasks.
+- Complete authorized human approval workflow and audit trail for purchase orders.
+- Add external integrations only after selecting a free/approved provider and defining access controls.
 
 ## Repository structure
 
@@ -87,4 +85,4 @@ See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), 
 
 ## Development status
 
-The core routing, RFQ drafting and quotation-analysis foundation is implemented and CI-tested. The full nine-role procurement system is not yet production-ready.
+The nine-agent code foundation is implemented and CI-tested; live supplier discovery, user interface and production controls remain. The full nine-role procurement system is not yet production-ready.
