@@ -28,7 +28,7 @@ Use a separate private seed for each agent. Never use the example placeholders, 
 7. Start the Procurement Manager with `python -m agents.procurement_manager`.
 8. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
 9. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for Supplier Research, then restart Supplier Research so the address is loaded.
-10. Send a test `SupplierResearchRequest` through a compatible test client. The expected current result is `research_provider_not_configured`, not a list of invented suppliers.
+10. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`. The client sends a clearly labelled test request through the Manager and logs the returned status. The expected current result is `research_provider_not_configured`, not a list of invented suppliers.
 
 The two agents use `mailbox=True`, so they do not require a public `127.0.0.1` endpoint. Agentverse mailbox queues messages while an agent is offline, but the Codespace process must be running to handle them.
 
