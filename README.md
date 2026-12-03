@@ -23,7 +23,8 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 | Follow-up | Tracks PO updates and overdue promised dates |
 | Inventory | Reorder review alerts and suggested quantities |
 | Demand Forecast | Transparent moving-average and reorder-point baseline |
-| Browser workspace | Eight workflow forms, JSON validation, bearer-authenticated submission, response review |
+| Browser workspace | Eight procurement workflow forms plus Accounts & Finance invoice intake, JSON validation, bearer-authenticated submission and response review |
+| Accounts & Finance | Authenticated PDF/photo invoice upload, image-to-PDF conversion, duplicate check, supplier/PO reference register, filtered invoice list and PDF download |
 | API bridge | Same-origin FastAPI app, bearer auth, constant-time token comparison, request limits, rate limit and bounded manager timeout |
 | Audit log | SQLite metadata-only event trail; never stores request payloads or secrets |
 | Configuration checker | Validates required unique seeds, Agentverse addresses and bridge token without printing secret values |
@@ -81,7 +82,7 @@ README.md
 
 Detailed steps and required variables are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
-## Safety and limitations
+## Accounts & Finance invoice workflow\n\n- Accounts staff can upload a supplier invoice as PDF or capture one image from a phone (JPG/PNG/WEBP); image uploads are converted to PDF on the server.\n- Required invoice metadata includes supplier, invoice number, PO reference, invoice date, due date, currency and total amount. Duplicate supplier + invoice-number pairs are rejected.\n- Every new invoice enters `pending_review`. The register can be filtered by PO reference and the stored PDF can be downloaded.\n- Invoice files and the SQLite register are stored in the Codespace under `data/accounts/` by default (override with `NOVA_ACCOUNTS_DATA_DIR` and `NOVA_ACCOUNTS_DB_PATH`). This is workspace-local storage, not durable cloud storage or a backup; protect and back it up before business use.\n- The current intake does not perform OCR, verify tax/VAT compliance, reconcile invoice lines against PO/GRN quantities, or mark payments as made. Human accounts review remains mandatory.\n\n## Safety and limitations
 
 - Supplier search is public-web lead discovery, not supplier verification. Validate legal identity, product specifications, MTC/certificates, stock, contact details and delivery independently.
 - The bridge is intended to be served from the same private Codespaces origin as the UI. Keep the forwarded port private and use HTTPS.
