@@ -404,10 +404,17 @@ def match_invoice(invoice_id, actor):
                 results.append({"item_code":line["item_code"],"result":"missing_po"})
                 continue
             price_ok=abs(float(line["unit_price"])-float(po["unit_price"])) <= max(0.01,abs(float(po["unit_price"]))*0.005)
-            qty_po_ok=float(line["quantity"]) <= float(po["quantity"])+1e-6
-            qty_grn_ok=float(line["quantity"]) <= float(grn)+1e-6
+            prior_invoiced = db.execute("""SELECT COALESCE(SUM(il.quantity),0) q
+                FROM invoice_lines il JOIN invoices i ON i.invoice_id=il.invoice_id
+                WHERE lower(i.po_reference)=lower(?) AND lower(il.item_code)=lower(?)
+                  AND i.invoice_id<>? AND i.status NOT IN (?,?,?)""",
+                (invoice["po_reference"],line["item_code"],invoice_id,"rejected","cancelled","void")).fetchone()["q"]
+            cumulative_invoiced = float(prior_invoiced) + float(line["quantity"])
+            qty_po_ok=cumulative_invoiced <= float(po["quantity"])+1e-6
+            qty_grn_ok=cumulative_invoiced <= float(grn)+1e-6
             currency_ok=invoice["currency"] == po["currency"]
             row={"item_code":line["item_code"],"invoice_qty":line["quantity"],
+                 "prior_invoiced_qty":float(prior_invoiced),"cumulative_invoiced_qty":cumulative_invoiced,
                  "po_qty":po["quantity"],"received_qty":grn,"invoice_unit_price":line["unit_price"],
                  "po_unit_price":po["unit_price"],"currency":invoice["currency"],
                  "price_match":price_ok,"po_quantity_match":qty_po_ok,
