@@ -16,11 +16,17 @@ The `.env.example` file documents variable names. Set real values as Codespaces 
 - `NOVA_RFQ_AGENT_SEED`
 - `NOVA_NEGOTIATION_AGENT_SEED`
 - `NOVA_PURCHASE_ORDER_SEED`
+- `NOVA_FOLLOW_UP_SEED`
+- `NOVA_INVENTORY_SEED`
+- `NOVA_DEMAND_FORECAST_SEED`
 - `NOVA_SUPPLIER_RESEARCH_ADDRESS` (used by Manager)
 - `NOVA_QUOTATION_ANALYSIS_ADDRESS` (used by Manager)
 - `NOVA_RFQ_AGENT_ADDRESS` (used by Manager)
 - `NOVA_NEGOTIATION_AGENT_ADDRESS` (used by Manager)
 - `NOVA_PURCHASE_ORDER_ADDRESS` (used by Manager)
+- `NOVA_FOLLOW_UP_AGENT_ADDRESS` (used by Manager)
+- `NOVA_INVENTORY_AGENT_ADDRESS` (used by Manager)
+- `NOVA_DEMAND_FORECAST_AGENT_ADDRESS` (used by Manager)
 - `NOVA_PROCUREMENT_MANAGER_ADDRESS` (used by both specialist agents)
 
 Use a separate private seed for each agent. Never use the example placeholders, commit real seeds, or paste them into chat.
@@ -38,14 +44,18 @@ Use a separate private seed for each agent. Never use the example placeholders, 
 9. Start the RFQ agent with `python -m agents.rfq_agent` and connect it separately using **Connect → Mailbox**.
 10. Start the Negotiation agent with `python -m agents.negotiation_agent` and connect it separately using **Connect → Mailbox**.
 11. Start the Purchase Order agent with `python -m agents.purchase_order_agent` and connect it separately using **Connect → Mailbox**.
-12. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
-13. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for both specialist agents, then restart them so the address is loaded.
-14. Copy the Quotation Analysis address into `NOVA_QUOTATION_ANALYSIS_ADDRESS` for the Manager and restart the Manager.
-15. Copy the RFQ Agent address into `NOVA_RFQ_AGENT_ADDRESS` for the Manager and restart the Manager.
-16. Copy the Negotiation Agent address into `NOVA_NEGOTIATION_AGENT_ADDRESS` for the Manager and restart the Manager.
-17. Copy the Purchase Order Agent address into `NOVA_PURCHASE_ORDER_ADDRESS` for the Manager and restart the Manager.
-18. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`.
-19. Open the smoke-test client's Inspector URL and connect it using **Connect → Mailbox**. The client sends a clearly labelled test request through the Manager and logs the returned status. The expected supplier result is `research_provider_not_configured`; the RFQ result should be `draft_prepared`; the negotiation result should be `draft_prepared`; the PO result must show `approval_required=true` and `release_allowed=false`.
+12. Start the Follow-up agent with `python -m agents.follow_up_agent` and connect it separately using **Connect → Mailbox**.
+13. Start the Inventory agent with `python -m agents.inventory_agent` and connect it separately using **Connect → Mailbox**.
+14. Start the Demand Forecast agent with `python -m agents.demand_forecast_agent` and connect it separately using **Connect → Mailbox**.
+15. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
+16. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for both specialist agents, then restart them so the address is loaded.
+17. Copy the Quotation Analysis address into `NOVA_QUOTATION_ANALYSIS_ADDRESS` for the Manager and restart the Manager.
+18. Copy the RFQ Agent address into `NOVA_RFQ_AGENT_ADDRESS` for the Manager and restart the Manager.
+19. Copy the Negotiation Agent address into `NOVA_NEGOTIATION_AGENT_ADDRESS` for the Manager and restart the Manager.
+20. Copy the Purchase Order Agent address into `NOVA_PURCHASE_ORDER_ADDRESS` for the Manager and restart the Manager.
+21. Copy the Follow-up, Inventory and Demand Forecast agent addresses into `NOVA_FOLLOW_UP_AGENT_ADDRESS`, `NOVA_INVENTORY_AGENT_ADDRESS` and `NOVA_DEMAND_FORECAST_AGENT_ADDRESS` for the Manager, then restart the Manager.
+22. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`.
+23. Open the smoke-test client's Inspector URL and connect it using **Connect → Mailbox**. The client sends a clearly labelled test request through the Manager and logs the returned status. The expected supplier result is `research_provider_not_configured`; the RFQ result should be `draft_prepared`; the negotiation result should be `draft_prepared`; the PO result must show `approval_required=true` and `release_allowed=false`; follow-up, inventory and forecast should return their respective status messages.
 
 The manager and specialist agents use `mailbox=True`, so they do not require a public `127.0.0.1` endpoint. Agentverse mailbox queues messages while an agent is offline, but the Codespace process must be running to handle them.
 
