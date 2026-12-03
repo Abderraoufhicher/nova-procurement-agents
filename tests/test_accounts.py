@@ -159,6 +159,11 @@ class AccountsInvoiceTests(unittest.TestCase):
         self.assertEqual(two["status"], "scheduled")
         self.assertEqual(accounts.get_invoice(invoice["invoice_id"])["status"], "scheduled")
 
+    def test_ocr_reports_missing_tesseract_without_failing_invoice_storage(self):
+        with patch("agents.accounts.shutil.which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "OCR غير مهيأ"):
+                accounts.ocr_document(b"%PDF-1.4\\ntest", "application/pdf")
+
     def test_invoice_amount_must_be_positive(self):
         fields = self.fields()
         fields["total_amount"] = 0
