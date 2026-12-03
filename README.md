@@ -24,7 +24,7 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 | Inventory | Reorder review alerts and suggested quantities |
 | Demand Forecast | Transparent moving-average and reorder-point baseline |
 | Browser workspace | Eight procurement workflow forms plus Accounts & Finance invoice intake, JSON validation, bearer-authenticated submission and response review |
-| Accounts & Finance | Individual staff login and roles, PDF/photo upload, optional Arabic/English OCR, invoice/PO/GRN three-way matching, approval workflow, installment schedule, external payment recording and financial reports |
+| Accounts & Finance | Individual staff login and roles, PDF/photo upload (including iPhone HEIC/HEIF), optional Arabic/English OCR, invoice/PO/GRN three-way matching, approval workflow, installment schedule, external payment recording and financial reports |
 | API bridge | Same-origin FastAPI app, bearer auth, constant-time token comparison, request limits, rate limit and bounded manager timeout |
 | Audit log | SQLite metadata-only event trail; never stores request payloads or secrets |
 | Configuration checker | Validates required unique seeds, Agentverse addresses and bridge token without printing secret values |
