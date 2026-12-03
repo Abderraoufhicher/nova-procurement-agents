@@ -128,6 +128,8 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
     currency = _clean(currency, "العملة", 3).upper()
     approval_reference = _clean(approval_reference, "مرجع اعتماد PO", 120)
     if not re.fullmatch(r"[A-Z]{3}", currency): raise ValueError("رمز العملة غير صالح.")
+    discount_amount, shipping_cost, tax_rate = float(discount_amount), float(shipping_cost), float(tax_rate)
+    if min(discount_amount, shipping_cost, tax_rate) < 0 or tax_rate > 100: raise ValueError("الخصم أو الشحن أو الضريبة غير صالح.")
     if po_date:
         try: datetime.strptime(po_date, "%Y-%m-%d")
         except ValueError as exc: raise ValueError("تاريخ PO يجب أن يكون YYYY-MM-DD.") from exc
@@ -143,9 +145,15 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         if code.casefold() in seen: raise ValueError("رمز الصنف مكرر داخل أمر الشراء.")
         seen.add(code.casefold())
         qty, price = float(line.get("quantity", 0)), float(line.get("unit_price", -1))
-        if qty <= 0 or price < 0: raise ValueError("كمية وسعر بند أمر الشراء غير صالحين.")
+        discount = float(line.get("discount_rate", 0))
+        line_tax_rate = float(line.get("tax_rate", tax_rate))
+        if qty <= 0 or price < 0 or discount < 0 or discount > 100 or line_tax_rate < 0 or line_tax_rate > 100:
+            raise ValueError("كمية أو سعر أو نسبة خصم/ضريبة البند غير صالحة.")
+        line_subtotal = qty * price * (1 - discount / 100)
+        line_tax = line_subtotal * line_tax_rate / 100
         normalized.append((code, str(line.get("description", ""))[:300], qty, price,
-                           str(line.get("unit", ""))[:30], str(line.get("specification", ""))[:300]))
+                           str(line.get("unit", ""))[:30], str(line.get("specification", ""))[:300],
+                           discount, line_tax_rate, line_subtotal, line_tax, line_subtotal + line_tax))
     with accounts._connect() as db:
         _init(db)
         supplier = db.execute("SELECT * FROM suppliers WHERE supplier_id=? AND active=1", (supplier_id,)).fetchone()
@@ -161,14 +169,16 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
                 raise ValueError("رقم PO لا يطابق رقم الأمر المرتبط بطلب الشراء.")
         db.execute("INSERT INTO po_headers (po_reference,supplier_name,currency,approved_reference,updated_by,updated_at,supplier_id) VALUES (?,?,?,?,?,?,?)",
                    (po_reference,supplier["legal_name"],currency,approval_reference,actor,_now(),supplier_id))
-        for code, desc, qty, price, unit, specification in normalized:
-            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification) VALUES (?,?,?,?,?,?,?,?,?)",
-                       ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,currency,unit,specification))
+        for code, desc, qty, price, unit, specification, discount, line_tax_rate, line_subtotal, line_tax, line_total in normalized:
+            db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification,discount_rate,tax_rate,line_subtotal,line_tax,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,currency,unit,specification,discount,line_tax_rate,line_subtotal,line_tax,line_total))
         db.execute("""INSERT INTO finance_po_meta
-            (po_reference,supplier_id,status,source,approved_by,approved_at,pr_reference,quotation_reference,po_date,delivery_date,delivery_location,payment_terms,incoterms)
-            VALUES (?,?,"approved",?,?,?,?,?,?,?,?,?,?)""",
+            (po_reference,supplier_id,status,source,approved_by,approved_at,pr_reference,quotation_reference,po_date,delivery_date,delivery_location,payment_terms,incoterms,discount_amount,shipping_cost,tax_rate,tax_amount,grand_total)
+            VALUES (?,?,"approved",?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (po_reference,supplier_id,source,actor,_now(),pr_reference.strip(),quotation_reference.strip(),
-             po_date,delivery_date,delivery_location[:300],payment_terms[:300],incoterms[:80]))
+             po_date,delivery_date,delivery_location[:300],payment_terms[:300],incoterms[:80],
+             float(discount_amount),float(shipping_cost),float(tax_rate),sum(x[9] for x in normalized),
+             round(sum(x[10] for x in normalized)-float(discount_amount)+float(shipping_cost),2)))
         db.execute("CREATE TABLE IF NOT EXISTS purchase_order_events (event_id TEXT PRIMARY KEY, po_reference TEXT NOT NULL, event TEXT NOT NULL, actor TEXT NOT NULL, note TEXT NOT NULL, reference TEXT NOT NULL, created_at TEXT NOT NULL)")
         db.execute("INSERT INTO purchase_order_events VALUES (?,?,?,?,?,?,?)",
                    ("POEVT-"+uuid.uuid4().hex[:12],po_reference,"registered",actor,"Approved PO imported atomically",approval_reference,_now()))
@@ -235,7 +245,9 @@ def get_purchase_order(po_reference):
                            (po_reference,)).fetchall()
     result = dict(head)
     result["lines"] = [dict(x) for x in lines]
-    result["po_total"] = round(sum(float(x["quantity"])*float(x["unit_price"]) for x in lines), 2)
+    result["po_subtotal"] = round(sum(float(x["line_subtotal"] or (float(x["quantity"])*float(x["unit_price"]))) for x in lines), 2)
+    result["po_tax_total"] = round(sum(float(x["line_tax"] or 0) for x in lines), 2)
+    result["po_total"] = round(float(result.get("grand_total") or (result["po_subtotal"] + result["po_tax_total"])), 2)
     return result
 
 
