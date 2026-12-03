@@ -33,8 +33,6 @@ from agents.procurement_protocol import (
     NegotiationPlanRequest,
     PurchaseOrderDraftRequest,
     QuotationAnalysisRequest,
-    RFQPreparationRequest,
-    SupplierResearchRequest,
     RFQTeamStartRequest,
 )
 
@@ -47,9 +45,7 @@ RATE_LIMIT = int(os.getenv("NOVA_BRIDGE_RATE_LIMIT", "30"))
 RATE_WINDOW_SECONDS = 60
 
 TASK_MODELS = {
-    "supplier": SupplierResearchRequest,
     "quotes": QuotationAnalysisRequest,
-    "rfq": RFQPreparationRequest,
     "negotiation": NegotiationPlanRequest,
     "po": PurchaseOrderDraftRequest,
     "followup": FollowUpUpdateRequest,
