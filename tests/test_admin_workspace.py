@@ -82,10 +82,10 @@ class AdminWorkspaceTests(unittest.TestCase):
         po = finance_integration.import_purchase_order(
             po_reference="PO-ADMIN-01", supplier_id=supplier["supplier_id"],
             currency="AED", approval_reference="PO-APPROVED-01", actor="purchase-manager",
-            pr_reference=req["request_id"],
+            pr_reference=req["request_id"], po_date="2026-12-01", tax_rate=5,
             lines=[{"item_code":"BAR-01","description":"Steel bar","quantity":10,"unit_price":100}],
         )
-        self.assertEqual(po["po_total"], 1000)
+        self.assertEqual(po["po_total"], 1050)
         invoice = self.create_invoice()
         finance_integration.link_invoice_to_po(invoice["invoice_id"], "accounts-clerk")
         accounts.add_grn_line(po_reference="PO-ADMIN-01", item_code="BAR-01",
