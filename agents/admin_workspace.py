@@ -166,14 +166,19 @@ def dashboard(role):
     today = date.today()
     overdue_invoices = [x for x in invoices if x.get("status") not in ("rejected","paid")
                         and x.get("due_date") and x["due_date"] < today.isoformat()]
-    pending = [x for x in invoices if x.get("status") in ("pending_review","matched")]
+    pending = [x for x in invoices if x.get("status") in ("pending_review","matched","match_exception")]
+    due_soon = [x for x in invoices if x.get("status") not in ("rejected","paid")
+                and x.get("due_date") and today.isoformat() <= x["due_date"] <= (today + timedelta(days=7)).isoformat()]
     overdue_pr = [x for x in prs if x["status"] not in ("rejected","converted_to_po")
                   and x["needed_by"] < today.isoformat()]
     alerts = []
     for x in overdue_invoices:
         alerts.append({"type":"overdue_invoice","reference":x["invoice_number"],"message":f"فاتورة متأخرة: {x['invoice_number']} — {x['supplier_name']} — {x['due_date']}"})
     for x in pending:
-        alerts.append({"type":"invoice_approval","reference":x["invoice_id"],"message":f"فاتورة بانتظار المراجعة: {x['invoice_number']} — {x['supplier_name']}"})
+        label = "فاتورة بها استثناء مطابقة" if x.get("status") == "match_exception" else "فاتورة بانتظار المراجعة"
+        alerts.append({"type":"invoice_approval","reference":x["invoice_id"],"message":f"{label}: {x['invoice_number']} — {x['supplier_name']}"})
+    for x in due_soon:
+        alerts.append({"type":"invoice_due_soon","reference":x["invoice_id"],"message":f"فاتورة تقترب من الاستحقاق: {x['invoice_number']} — {x['due_date']}"})
     for x in overdue_pr:
         alerts.append({"type":"overdue_purchase_request","reference":x["request_id"],"message":f"طلب شراء تجاوز تاريخ الحاجة: {x['title']} — {x['needed_by']}"})
     if role in ("purchase_officer","purchase_manager"):
