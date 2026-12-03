@@ -1,5 +1,14 @@
+"""End-to-end smoke test for NOVA Platform JWT auth and the six uAgents."""
+
+from __future__ import annotations
+
 import os
+from uuid import uuid4
+
+import requests
+from dotenv import load_dotenv
 from uagents import Agent, Context
+
 from agents.procurement_protocol import (
     DemandForecastRequest, DemandForecastResponse,
     FollowUpUpdateRequest, FollowUpUpdateResponse,
@@ -9,14 +18,76 @@ from agents.procurement_protocol import (
     QuotationAnalysisRequest, QuotationAnalysisResponse,
 )
 
+load_dotenv()
+
+NOVA_API_URL = os.getenv("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").strip().rstrip("/")
+NOVA_API_TOKEN = os.getenv("NOVA_API_TOKEN", "").strip()
 CLIENT_SEED = os.getenv("NOVA_SMOKE_TEST_SEED")
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
+
 if not CLIENT_SEED:
     raise RuntimeError("Set NOVA_SMOKE_TEST_SEED before running the smoke-test client.")
 if not MANAGER_ADDRESS:
     raise RuntimeError("Set NOVA_PROCUREMENT_MANAGER_ADDRESS before running the smoke-test client.")
 
-smoke_test_client = Agent(name="nova_procurement_smoke_test", seed=CLIENT_SEED, port=8003, mailbox=True)
+
+def verify_platform_connection() -> None:
+    """Verify HTTPS, JWT authentication, company access and durable event ingestion."""
+    if not NOVA_API_URL.startswith("https://"):
+        raise RuntimeError("NOVA_API_URL must use HTTPS.")
+    if len(NOVA_API_TOKEN.split(".")) != 3:
+        raise RuntimeError("NOVA_API_TOKEN must be a valid JWT access token from NOVA Platform.")
+
+    headers = {"Authorization": "Bearer " + NOVA_API_TOKEN}
+    try:
+        companies_response = requests.get(
+            NOVA_API_URL + "/procurement/companies",
+            headers=headers,
+            timeout=(5, 15),
+        )
+        companies_response.raise_for_status()
+        companies = companies_response.json()
+        if not isinstance(companies, list) or not companies:
+            raise RuntimeError("The JWT user has no active procurement company membership.")
+
+        company_id = companies[0]["id"]
+        event_key = "smoke-test:{}".format(uuid4().hex)
+        event_response = requests.post(
+            NOVA_API_URL + "/agents/events",
+            headers=headers,
+            json={
+                "company_id": company_id,
+                "event_key": event_key,
+                "event_type": "agent_status",
+                "request_id": "NOVA-AGENT-SMOKE-TEST",
+                "rfq_id": None,
+                "source_agent": "procurement_manager",
+                "payload": {
+                    "smoke_test": True,
+                    "status": "platform_jwt_and_event_ingestion_connected",
+                },
+            },
+            timeout=(5, 15),
+        )
+        event_response.raise_for_status()
+    except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status == 401:
+            raise RuntimeError("NOVA_API_TOKEN was rejected or has expired. Sign in again and update the secret.") from exc
+        if status == 403:
+            raise RuntimeError("The JWT user lacks an active procurement role in the selected company.") from exc
+        raise RuntimeError("Could not verify NOVA Platform API or persist the smoke-test event.") from exc
+
+    print("NOVA Platform JWT authentication and /agents/events persistence: OK")
+    print("Connected company ID: {}".format(company_id))
+
+
+smoke_test_client = Agent(
+    name="nova_procurement_smoke_test",
+    seed=CLIENT_SEED,
+    port=8003,
+    mailbox=True,
+)
 
 
 @smoke_test_client.on_event("startup")
@@ -92,4 +163,5 @@ async def receive_forecast(ctx: Context, sender: str, msg: DemandForecastRespons
 
 
 if __name__ == "__main__":
+    verify_platform_connection()
     smoke_test_client.run()
