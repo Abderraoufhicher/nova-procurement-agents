@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,21 @@ class WorkspaceTests(unittest.TestCase):
         ]:
             with self.subTest(model=model):
                 self.assertIn(f"@procurement_manager.on_query(model={model}", manager)
+
+    def test_audit_log_persists_metadata_without_payload_or_secrets(self):
+        import sqlite3
+        import tempfile
+        from agents.audit_log import record_api_event
+        with tempfile.TemporaryDirectory() as folder:
+            db = Path(folder) / "audit.sqlite3"
+            with mock.patch.dict("os.environ", {"NOVA_AUDIT_DB_PATH": str(db)}):
+                self.assertTrue(record_api_event("rfq", "REQ-1", "127.0.0.1", "completed", 200, 12))
+            with sqlite3.connect(db) as connection:
+                columns = [row[1] for row in connection.execute("PRAGMA table_info(api_events)")]
+                row = connection.execute("SELECT task, request_id, outcome FROM api_events").fetchone()
+            self.assertEqual(row, ("rfq", "REQ-1", "completed"))
+            self.assertNotIn("payload", columns)
+            self.assertNotIn("token", columns)
 
     def test_environment_checker_rejects_missing_and_duplicate_seeds(self):
         import importlib.util
