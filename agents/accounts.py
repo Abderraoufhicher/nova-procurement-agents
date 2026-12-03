@@ -52,6 +52,9 @@ def _connect():
     CREATE TABLE IF NOT EXISTS accounts_users(
       username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, salt TEXT NOT NULL,
       role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS po_headers(
+      po_reference TEXT PRIMARY KEY, supplier_name TEXT NOT NULL, currency TEXT NOT NULL,
+      approved_reference TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS po_lines(
       line_id TEXT PRIMARY KEY, po_reference TEXT NOT NULL, item_code TEXT NOT NULL,
       description TEXT NOT NULL, quantity REAL NOT NULL, unit_price REAL NOT NULL,
@@ -300,6 +303,19 @@ def user_count():
         return db.execute("SELECT COUNT(*) FROM accounts_users WHERE active=1").fetchone()[0]
 
 
+def upsert_po_header(*, po_reference, supplier_name, currency, approved_reference, actor):
+    if not po_reference.strip() or not supplier_name.strip() or not currency.strip() or not approved_reference.strip():
+        raise ValueError("رقم PO والمورد والعملة ومرجع اعتماد أمر الشراء مطلوبة.")
+    with _connect() as db:
+        db.execute("""INSERT INTO po_headers VALUES (?,?,?,?,?,?)
+          ON CONFLICT(po_reference) DO UPDATE SET supplier_name=excluded.supplier_name,
+          currency=excluded.currency,approved_reference=excluded.approved_reference,
+          updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
+          (po_reference.strip(),supplier_name.strip(),currency.strip().upper(),
+           approved_reference.strip(),actor,_now()))
+    return {"po_reference":po_reference,"supplier_name":supplier_name,"status":"registered"}
+
+
 def upsert_po_line(*, po_reference, item_code, description, quantity, unit_price, currency, actor):
     if not po_reference.strip() or not item_code.strip() or quantity <= 0 or unit_price < 0:
         raise ValueError("بيانات بند أمر الشراء غير صالحة.")
@@ -349,8 +365,16 @@ def set_invoice_lines(invoice_id, lines, actor):
 def match_invoice(invoice_id, actor):
     invoice=get_invoice(invoice_id)
     with _connect() as db:
+        po_header=db.execute("SELECT * FROM po_headers WHERE lower(po_reference)=lower(?)",
+                             (invoice["po_reference"],)).fetchone()
         lines=db.execute("SELECT * FROM invoice_lines WHERE invoice_id=?", (invoice_id,)).fetchall()
         results=[]
+        if not po_header:
+            issues.append("لا يوجد سجل رأس أمر شراء معتمد لهذا الرقم؛ أدخل بيانات المورد ومرجع اعتماد PO.")
+        elif po_header["supplier_name"].strip().casefold() != invoice["supplier_name"].strip().casefold():
+            issues.append("اسم المورد في الفاتورة لا يطابق المورد المسجل في أمر الشراء.")
+        elif po_header["currency"] != invoice["currency"]:
+            issues.append("عملة الفاتورة لا تطابق عملة أمر الشراء.")
         issues=[]
         for line in lines:
             po=db.execute("SELECT * FROM po_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?)",
@@ -413,8 +437,12 @@ def review_invoice(invoice_id, action, actor, note="", reference=""):
 
 def schedule_payment(invoice_id, amount, due_date, actor):
     invoice=get_invoice(invoice_id)
-    if invoice["status"]!="approved":
+    if invoice["status"] not in ("approved", "scheduled"):
         raise ValueError("لا يمكن جدولة الدفع إلا لفاتورة معتمدة.")
+    try:
+        datetime.strptime(due_date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError("تاريخ الدفعة يجب أن يكون YYYY-MM-DD.") from exc
     if amount <= 0 or amount > invoice["total_amount"]+0.001:
         raise ValueError("مبلغ الدفعة غير صالح أو يتجاوز إجمالي الفاتورة.")
     with _connect() as db:
