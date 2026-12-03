@@ -1,59 +1,44 @@
-# NOVA Procurement AI Agents
+# NOVA Procurement — Active Agent Roster
 
 ## Mission
 
-Build a modular procurement assistant that supports sourcing, RFQs, quotation evaluation, negotiation preparation, purchase-order drafting, delivery follow-up, inventory control and demand forecasting.
+A coordinated team of exactly six procurement agents. The NOVA Procurement application owns supplier categorisation, purchase requests, approval, RFQ creation, channel selection, message delivery, quotation records and audit history. Agents work on the RFQ lifecycle after the human-controlled application starts the workflow.
 
-## Non-negotiable operating constraints
+## Active six-agent team
 
-- Browser-only development and management; do not require installation on the user's computer.
-- Prefer GitHub Codespaces and Fetch.ai Agentverse free allowances.
-- No paid API, subscription, paid hosting, or paid deployment without explicit user approval.
-- Credentials and agent seed phrases must be stored as environment secrets, never in Git.
-- Human approval is required before any purchase order is released, supplier commitment is made, or financial decision is executed.
-- Never invent supplier records, quotations, certifications, delivery promises, or market prices. Record sources and timestamps for external facts.
+1. **Procurement Manager Agent** — the single orchestrator; receives RFQ start events, stores workflow context and routes specialist tasks at the appropriate lifecycle stage.
+2. **Quotation Analysis Agent** — compares supplier quotations across price, technical fit, payment terms, delivery terms and lead time.
+3. **Negotiation Agent** — creates counter-offer recommendations and draft supplier messages. It never commits terms or sends a binding offer.
+4. **Purchase Orders Agent** — prepares an internal PO draft only after a human-approved supplier award. It cannot issue or release a PO.
+5. **Supplier Follow-up Agent** — monitors acknowledgement, promised delivery dates, delays and outstanding documents after a PO exists.
+6. **Inventory & Demand Forecasting Agent** — one combined uAgent for stock thresholds, replenishment recommendations and lead-time demand forecasts.
 
-## Specialist agents
+## Explicitly excluded
 
-1. **Procurement Manager** — receives procurement tasks, routes them to specialist agents, and returns results.
-2. **Supplier Research** — searches approved sources and verifies company identity, products, contact details and evidence.
-3. **RFQ** — prepares structured RFQ documents from approved material specifications and quantities.
-4. **Quotation Analysis** — compares quotations using comparable quantities and currencies; reports price, delivery, validity and payment terms separately.
-5. **Negotiation** — prepares negotiation plans and supplier messages for human review; does not send commitments.
-6. **Purchase Order** — creates PO drafts and checks them against approved quotations; release remains blocked until human approval is recorded.
-7. **Follow-up** — tracks acknowledgements, promised dates, delivery status and outstanding documents.
-8. **Inventory Management** — monitors stock balances, consumption, minimum stock and reorder points from supplied data.
-9. **Demand Forecasting** — estimates future material demand from historical consumption and known project requirements.
+- **No Supplier Research Agent.** Supplier discovery is not AI-driven. Employees create supplier records and manually assign one or more expandable categories in NOVA.
+- **No RFQ Management Agent.** RFQ creation, preview, supplier selection and dispatch are application workflows, not agent responsibilities.
+- The bridge does not expose the legacy supplier or rfq tasks.
+- The old separate inventory and demand-forecast processes are not part of the active roster; run only agents.inventory_demand_agent.
 
-## Implemented foundation
+## Lifecycle and activation gates
 
-- Shared uAgents message models for supplier research and quotation analysis.
-- Procurement Manager routing and response relay for all eight specialist workflows.
-- Supplier Research request handler with safe explicit response when no live provider is configured.
-- Quotation Analysis agent with same-currency and same-quantity validation, transparent price/lead-time ranking, and separate display of payment terms.
-- RFQ agent that prepares an email draft and review checklist without sending it to suppliers.
-- Negotiation agent that prepares counteroffer drafts from a user-supplied target and never contacts suppliers.
-- Purchase Order agent that prepares internal drafts only; it always returns `approval_required=true` and `release_allowed=false`.
-- Follow-up agent that records PO status and flags missed promised delivery dates.
-- Inventory agent that stores stock snapshots and calculates reorder review alerts without placing orders.
-- Demand Forecast agent that computes a transparent average-consumption baseline and suggested reorder point.
-- Pure-Python quotation comparison rules with mixed-currency, mixed-quantity and non-finite-value rejection.
-- Purchase-order approval validation requiring an approver and audit reference.
-- Dependency-free unit tests and GitHub Actions validation workflow.
+| Agent | RFQ start state | Activation gate |
+|---|---|---|
+| Procurement Manager | active | RFQ created in AI-assisted mode |
+| Quotation Analysis | waiting_for_quotes | Supplier quotation records exist |
+| Negotiation | waiting_for_analysis | Quotation comparison is available |
+| Purchase Orders | waiting_for_human_award | A human approves the supplier award |
+| Supplier Follow-up | waiting_for_po | Approved PO exists |
+| Inventory & Demand Forecasting | waiting_for_stock_data | Stock and consumption history are supplied |
 
-## Current limitations
+The RFQ ID and original purchase-request number are correlation identifiers. The NOVA database is the system of record. Agents must not connect directly to the production database.
 
-- Supplier Research has no live search/data provider yet.
-- Supplier Research still lacks a live provider; the full nine-role workflow still requires end-to-end integration, tests and a user interface.
-- No ERP, email, WhatsApp, accounting, inventory database, or supplier portal integration is connected.
-- Agent addresses and private seeds must be configured after deployment.
-- Do not use this foundation for real purchase commitments until integration, tests, access controls and human approval workflows are complete.
+## Human approval and safety
 
-## Acceptance criteria
+Agents may analyse, recommend, draft and alert. They must never autonomously award suppliers, issue/release purchase orders, approve invoices, commit funds or make payments. A human approval must be recorded before consequential procurement or financial action.
 
-- Every specialist agent has a documented input/output contract.
-- Requests carry unique IDs and can be traced end-to-end.
-- External supplier facts include a source and retrieval timestamp.
-- Currency, quantity, units and delivery terms are normalized before comparison.
-- PO release is impossible without recorded human approval.
-- Tests pass and deployment secrets are not present in repository history.
+## Runtime
+
+Use six unique private seeds and six registered Agentverse addresses. Configure them through environment secrets. Run python scripts/check_env.py, then python -m agents.run_procurement_team. The script starts the five specialists, Procurement Manager and authenticated API bridge. Do not mark the team operational until a real authenticated RFQ start test succeeds.
+
+See SIX_AGENT_WORKFLOW.md for setup, message flow and runtime status details.
