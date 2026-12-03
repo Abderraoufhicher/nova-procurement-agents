@@ -20,6 +20,9 @@ A browser-managed, modular procurement assistant built with Python and Fetch.ai 
 | RFQ agent | Implemented; prepares reviewable RFQ email drafts and checklists |
 | Negotiation agent | Implemented; prepares human-reviewed counteroffer drafts from user-supplied targets |
 | Purchase Order agent | Implemented; creates drafts only and hard-blocks release pending human approval |
+| Follow-up agent | Implemented; records PO status and flags overdue promised dates |
+| Inventory agent | Implemented; records stock and calculates reorder review alerts |
+| Demand Forecast agent | Implemented; transparent moving-average baseline and reorder-point estimate |
 | Shared message models | Supplier research, RFQ and quotation analysis contracts implemented |
 | Procurement rules | Currency/quantity validation and human-approval guard implemented |
 | Smoke-test client | Added for end-to-end agent routing checks |
@@ -47,6 +50,9 @@ agents/
   rfq_agent.py
   negotiation_agent.py
   purchase_order_agent.py
+  follow_up_agent.py
+  inventory_agent.py
+  demand_forecast_agent.py
   smoke_test_client.py
 docs/
   AGENTS.md
@@ -75,7 +81,7 @@ See [docs/AGENTS.md](docs/AGENTS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), 
 ## Important current limitations
 
 - Supplier Research currently returns `research_provider_not_configured`; it does not fabricate suppliers or claim a live search occurred.
-- Follow-up, Inventory Management and Demand Forecasting agents are not yet implemented.
+- Supplier Research still needs a live provider. The remaining gaps are real supplier sourcing, full approval interface and external integrations.
 - The quotation analysis ranks only on comparable price and delivery time. Payment terms are displayed for human review and are not automatically scored.
 - The PO approval guard is a reusable validation function, not yet a complete PO issuance workflow.
 
