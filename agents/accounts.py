@@ -369,6 +369,11 @@ def add_grn_line(*, po_reference, item_code, received_quantity, grn_reference, r
         received = db.execute("SELECT COALESCE(SUM(received_quantity),0) q FROM grn_lines WHERE lower(po_reference)=lower(?) AND lower(item_code)=lower(?)", (po_reference.strip(),item_code.strip())).fetchone()["q"]
         if float(received)+float(received_quantity) > float(po["quantity"])+1e-6: raise ValueError("كمية الاستلام التراكمية تتجاوز كمية أمر الشراء.")
         db.execute("INSERT INTO grn_lines VALUES (?,?,?,?,?,?)", ("GRN-"+uuid.uuid4().hex[:10],po_reference.strip(),item_code.strip(),float(received_quantity),grn_reference.strip(),received_date))
+        meta_table = db.execute("SELECT 1 FROM sqlite_master WHERE type=? AND name=?", ("table","finance_po_meta")).fetchone()
+        if meta_table:
+            received_after = float(received) + float(received_quantity)
+            new_status = "completed" if received_after >= float(po["quantity"])-1e-6 else "partially_received"
+            db.execute("UPDATE finance_po_meta SET status=? WHERE lower(po_reference)=lower(?) AND status IN (?,?,?)", (new_status,po_reference.strip(),"approved","issued","partially_received"))
     return {"po_reference": po_reference, "item_code": item_code, "grn_reference": grn_reference, "recorded_by": actor}
 
 def set_invoice_lines(invoice_id, lines, actor):
