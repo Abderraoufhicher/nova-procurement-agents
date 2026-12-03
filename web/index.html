@@ -119,9 +119,9 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <div id="poHistoryBox" class="small"></div>
 <details><summary>تعديل أمر شراء قبل تسجيل أي استلام أو فاتورة</summary>
 <label>رقم PO</label><input id="revisePORef">
-<label>مرجع التعديل</label><input id="revisePOReference">
-<label>سبب التعديل</label><input id="revisePONote">
-<label>البنود المعدلة بصيغة JSON</label><textarea id="revisePOLines" rows="4">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100,"unit":"pcs","specification":"ASTM A36"}]</textarea>
+<label>مرجع التعديل</label><input id="revisePOReference" required>
+<label>سبب التعديل</label><input id="revisePONote" required>
+<label>البنود المعدلة بصيغة JSON</label><textarea id="revisePOLines" rows="4" required>[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100,"unit":"pcs","specification":"ASTM A36"}]</textarea>
 <button class="action" id="revisePOButton" type="button">حفظ Revision جديد</button>
 <div id="revisePOStatus" class="status"></div>
 </details></div>
