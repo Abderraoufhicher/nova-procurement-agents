@@ -97,15 +97,34 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <div id="poAdmin" hidden><h4>2. استيراد أمر شراء معتمد وربطه بالمورد</h4>
 <label>المورد المسجل</label><select id="poSupplier"></select>
 <div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-<div><label>رقم أمر الشراء PO</label><input id="financePORef"></div>
+<div><label>رقم أمر الشراء PO</label><input id="financePORef" required maxlength="80"></div>
+<div><label>مرجع طلب الشراء PR</label><input id="financePOPR" placeholder="PR-..." required></div>
 <div><label>العملة</label><select id="financePOCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>OMR</option><option>DZD</option></select></div>
-<div><label>مرجع اعتماد بشري</label><input id="financePOApproval"></div>
+<div><label>مرجع عرض السعر</label><input id="financePOQuote"></div>
+<div><label>مرجع اعتماد بشري</label><input id="financePOApproval" required></div>
+<div><label>تاريخ PO</label><input id="financePODate" type="date" required></div>
+<div><label>تاريخ التسليم</label><input id="financeDeliveryDate" type="date"></div>
+<div><label>موقع التسليم</label><input id="financeDeliveryLocation"></div>
+<div><label>شروط الدفع</label><input id="financePaymentTerms"></div>
+<div><label>Incoterms</label><input id="financeIncoterms" placeholder="EXW / FOB / CIF"></div>
+<div><label>خصم PO الإجمالي</label><input id="financeDiscount" type="number" min="0" step="0.01" value="0"></div>
+<div><label>تكلفة الشحن</label><input id="financeShipping" type="number" min="0" step="0.01" value="0"></div>
+<div><label>نسبة الضريبة الافتراضية %</label><input id="financeTaxRate" type="number" min="0" max="100" step="0.01" value="0"></div>
 </div>
 <label>بنود PO بصيغة JSON (رمز الصنف، الوصف، الكمية، سعر الوحدة)</label>
-<textarea id="financePOLines" rows="5">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100}]</textarea>
+<textarea id="financePOLines" rows="5">[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100,"unit":"pcs","specification":"Grade / Standard","discount_rate":0}]</textarea>
 <button class="action primary" id="importFinancePO" type="button">استيراد PO المعتمد</button>
 <div id="poImportStatus" class="status"></div>
-<div id="poRegister" class="small"></div></div>
+<div id="poRegister" class="small"></div>
+<div id="poHistoryBox" class="small"></div>
+<details><summary>تعديل أمر شراء قبل تسجيل أي استلام أو فاتورة</summary>
+<label>رقم PO</label><input id="revisePORef">
+<label>مرجع التعديل</label><input id="revisePOReference" required>
+<label>سبب التعديل</label><input id="revisePONote" required>
+<label>البنود المعدلة بصيغة JSON</label><textarea id="revisePOLines" rows="4" required>[{"item_code":"MAT-001","description":"Material description","quantity":10,"unit_price":100,"unit":"pcs","specification":"ASTM A36"}]</textarea>
+<button class="action" id="revisePOButton" type="button">حفظ Revision جديد</button>
+<div id="revisePOStatus" class="status"></div>
+</details></div>
 <hr>
 <h4>3. ربط الفاتورة بأمر الشراء والمورد</h4>
 <label>الفاتورة</label><select id="linkInvoiceSelect"></select>
@@ -154,18 +173,7 @@ footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);fon
 <h3>2. بيانات أمر الشراء والاستلام للمطابقة الثلاثية</h3>
 <p class="small">إلى حين الربط المباشر بمستندات PO وGRN الأصلية، تسجل هذه البيانات هنا يدوياً من مستندات معتمدة. لا تعتبر مدخلاً تلقائياً من وكيل المشتريات.</p>
 <div id="managerEvidence" hidden>
-<h4>تسجيل رأس أمر الشراء (المورد والعملة ومرجع الاعتماد)</h4>
-<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-<div><label>رقم PO</label><input id="headPO"></div><div><label>اسم المورد في PO</label><input id="headSupplier"></div>
-<div><label>عملة PO</label><select id="headCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>DZD</option></select></div>
-<div><label>مرجع اعتماد PO</label><input id="headApproval"></div></div>
-<button class="action" id="savePOHeader" type="button">حفظ رأس أمر الشراء</button>
-<h4>تسجيل بند PO</h4>
-<div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-<div><label>رقم PO</label><input id="ePO"></div><div><label>رمز الصنف</label><input id="eCode"></div>
-<div><label>وصف الصنف</label><input id="eDesc"></div><div><label>الكمية المطلوبة</label><input id="eQty" type="number" min="0.001" step="0.001"></div>
-<div><label>سعر الوحدة</label><input id="ePrice" type="number" min="0" step="0.0001"></div><div><label>العملة</label><select id="eCurrency"><option>AED</option><option>USD</option><option>EUR</option><option>SAR</option><option>DZD</option></select></div>
-</div><button class="action" id="savePO" type="button">حفظ بند PO</button>
+<p class="small">تُسجل أوامر الشراء حصراً من نموذج استيراد PO المعتمد أعلاه، بعد ربطها بطلب PR معتمد ومحوّل. لا تستخدم إدخال رأس PO أو بنوده منفصلاً حتى لا تتجاوز دورة الاعتماد والمورد.</p>
 <h4>تسجيل استلام GRN</h4>
 <div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
 <div><label>رقم PO</label><input id="gPO"></div><div><label>رمز الصنف</label><input id="gCode"></div>
@@ -268,8 +276,6 @@ $("refreshInvoices").onclick=refreshInvoices;
 function showDraftLines(){$("lineDrafts").textContent=JSON.stringify(invoiceDraftLines,null,2)}
 $("addInvoiceLine").onclick=()=>{const line={item_code:$("lineCode").value.trim(),description:$("lineDesc").value,quantity:Number($("lineQty").value),unit_price:Number($("linePrice").value)};if(!line.item_code||line.quantity<=0||line.unit_price<0){$("matchResult").textContent="تحقق من بيانات البند";return}invoiceDraftLines.push(line);showDraftLines();$("lineCode").value="";$("lineDesc").value="";$("lineQty").value="";$("linePrice").value=""};
 $("matchInvoice").onclick=async()=>{try{const id=$("lineInvoice").value;if(!id||!invoiceDraftLines.length)throw Error("اختر فاتورة وأضف بنودها");const d=await accountRequest("/api/accounts/invoices/"+id+"/lines",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({lines:invoiceDraftLines})});$("matchResult").textContent=(d.matched?"مطابقة ناجحة":"استثناءات تتطلب المراجعة")+": "+d.issues.join(" | ");invoiceDraftLines=[];showDraftLines();await refreshInvoices()}catch(e){$("matchResult").textContent=e.message}};
-$("savePOHeader").onclick=async()=>{try{const body={po_reference:$("headPO").value,supplier_name:$("headSupplier").value,currency:$("headCurrency").value,approved_reference:$("headApproval").value};await accountRequest("/api/accounts/po-header",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});$("matchResult").textContent="تم تسجيل رأس أمر الشراء المعتمد"}catch(e){$("matchResult").textContent=e.message}};
-$("savePO").onclick=async()=>{try{const body={po_reference:$("ePO").value,item_code:$("eCode").value,description:$("eDesc").value,quantity:Number($("eQty").value),unit_price:Number($("ePrice").value),currency:$("eCurrency").value};await accountRequest("/api/accounts/po-lines",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});$("matchResult").textContent="تم حفظ بند PO"}catch(e){$("matchResult").textContent=e.message}};
 $("saveGRN").onclick=async()=>{try{const body={po_reference:$("gPO").value,item_code:$("gCode").value,received_quantity:Number($("gQty").value),grn_reference:$("gRef").value,received_date:$("gDate").value};await accountRequest("/api/accounts/grn-lines",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});$("matchResult").textContent="تم حفظ سند الاستلام GRN"}catch(e){$("matchResult").textContent=e.message}};
 $("approveInvoice").onclick=()=>reviewAction("approve");$("rejectInvoice").onclick=()=>reviewAction("reject");
 async function reviewAction(action){try{const id=$("reviewInvoice").value;if(!id)throw Error("اختر فاتورة");const body={action,note:$("reviewNote").value,reference:$("approvalRef").value};const d=await accountRequest("/api/accounts/invoices/"+id+"/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});$("reviewStatus").textContent="الحالة الجديدة: "+d.invoice.status;await refreshInvoices()}catch(e){$("reviewStatus").textContent=e.message}}
@@ -291,9 +297,12 @@ async function refreshFinanceIntegration(){
     ]);
     const supplierSelect=$("poSupplier"); supplierSelect.replaceChildren();
     sup.suppliers.forEach(x=>{const o=document.createElement("option");o.value=x.supplier_id;o.textContent=x.legal_name+" — "+x.supplier_code; supplierSelect.appendChild(o)});
-    $("poRegister").textContent=po.purchase_orders.length
-      ? po.purchase_orders.map(x=>x.po_reference+" | "+x.supplier_name+" | "+x.currency+" | "+x.status).join("\\n")
-      : "لا توجد أوامر شراء معتمدة مستوردة بعد.";
+    const poBox=$("poRegister");poBox.replaceChildren();
+    if(!po.purchase_orders.length) poBox.textContent="لا توجد أوامر شراء معتمدة مستوردة بعد.";
+    po.purchase_orders.forEach(x=>{const row=document.createElement("div");row.style.cssText="padding:6px 0;border-bottom:1px solid var(--line)";
+      const label=document.createElement("span");label.textContent=x.po_reference+" | "+x.supplier_name+" | "+x.currency+" | "+x.status+" | PR: "+(x.pr_reference||"—")+" | Revision: "+(x.revision_no||1);
+      const history=document.createElement("button");history.className="action";history.textContent="سجل PO";history.onclick=()=>loadPOHistory(x.po_reference);
+      row.append(label,history);poBox.append(row);});
     for(const id of ["linkInvoiceSelect","paymentInvoiceSelect"]){
       const sel=$(id);sel.replaceChildren();
       inv.invoices.forEach(x=>{const o=document.createElement("option");o.value=x.invoice_id;o.textContent=x.invoice_number+" — "+x.supplier_name+" — "+x.po_reference+" ("+x.status+")";sel.appendChild(o)});
@@ -318,10 +327,20 @@ $("saveSupplier").onclick=async()=>{try{
 }catch(e){$("supplierStatus").textContent=e.message}};
 $("importFinancePO").onclick=async()=>{try{
   const lines=JSON.parse($("financePOLines").value);if(!Array.isArray(lines))throw Error("بنود PO يجب أن تكون قائمة JSON");
-  const data={po_reference:$("financePORef").value,supplier_id:$("poSupplier").value,currency:$("financePOCurrency").value,approval_reference:$("financePOApproval").value,lines,source:"approved_human_import"};
+  const data={po_reference:$("financePORef").value,pr_reference:$("financePOPR").value,supplier_id:$("poSupplier").value,currency:$("financePOCurrency").value,approval_reference:$("financePOApproval").value,quotation_reference:$("financePOQuote").value,po_date:$("financePODate").value,delivery_date:$("financeDeliveryDate").value,delivery_location:$("financeDeliveryLocation").value,payment_terms:$("financePaymentTerms").value,incoterms:$("financeIncoterms").value,discount_amount:Number($("financeDiscount").value),shipping_cost:Number($("financeShipping").value),tax_rate:Number($("financeTaxRate").value),lines,source:"approved_human_import"};
   const d=await accountRequest("/api/accounts/purchase-orders/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
   $("poImportStatus").textContent="تم ربط أمر الشراء "+d.purchase_order.po_reference+" بالمورد "+d.purchase_order.supplier_legal_name+" — الإجمالي "+d.purchase_order.po_total+" "+d.purchase_order.currency;await refreshFinanceIntegration();
 }catch(e){$("poImportStatus").textContent=e.message}};
+async function loadPOHistory(poRef){try{const d=await accountRequest("/api/accounts/purchase-orders/"+encodeURIComponent(poRef)+"/history");const box=$("poHistoryBox");box.replaceChildren();
+  (d.events||[]).forEach(x=>{const p=document.createElement("p");p.textContent=x.created_at+" | "+x.event+" | "+x.actor+" | "+x.note+" | "+x.reference;box.append(p)});
+  (d.revisions||[]).forEach(x=>{const p=document.createElement("p");p.textContent="Revision "+x.revision_no+" | "+x.revision_reference+" | "+x.changed_by+" | "+x.changed_at+" | "+x.note;box.append(p)});
+  if(!box.childNodes.length)box.textContent="لا يوجد سجل تغييرات لهذا الأمر.";
+}catch(e){$("poHistoryBox").textContent=e.message}}
+$("revisePOButton").onclick=async()=>{try{const lines=JSON.parse($("revisePOLines").value);if(!Array.isArray(lines))throw Error("البنود يجب أن تكون قائمة JSON");
+  const ref=$("revisePORef").value;if(!ref)throw Error("أدخل رقم PO");
+  const d=await accountRequest("/api/accounts/purchase-orders/"+encodeURIComponent(ref)+"/revise",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision_reference:$("revisePOReference").value,note:$("revisePONote").value,lines})});
+  $("revisePOStatus").textContent="تم حفظ Revision "+d.purchase_order.revision_no+" للأمر "+d.purchase_order.po_reference;await refreshFinanceIntegration();await loadPOHistory(ref);
+}catch(e){$("revisePOStatus").textContent=e.message}};
 $("linkInvoicePO").onclick=async()=>{try{
   const id=$("linkInvoiceSelect").value;if(!id)throw Error("اختر فاتورة أولاً");
   const d=await accountRequest("/api/accounts/invoices/"+encodeURIComponent(id)+"/link-po",{method:"POST"});

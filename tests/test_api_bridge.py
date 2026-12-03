@@ -89,6 +89,31 @@ class ApiBridgeTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_legacy_standalone_po_routes_are_disabled(self):
+        header = self.client.post(
+            "/api/accounts/po-header",
+            headers={"Cookie": "nova_accounts_session=" + self.account_cookie},
+            json={"po_reference":"PO-X","supplier_name":"Supplier",
+                  "currency":"AED","approved_reference":"PO-APP"},
+        )
+        line = self.client.post(
+            "/api/accounts/po-lines",
+            headers={"Cookie": "nova_accounts_session=" + self.account_cookie},
+            json={"po_reference":"PO-X","item_code":"X","quantity":1,
+                  "unit_price":1,"currency":"AED"},
+        )
+        self.assertEqual(header.status_code, 410)
+        self.assertEqual(line.status_code, 410)
+
+    def test_po_finance_import_requires_pr_and_po_date(self):
+        response = self.client.post(
+            "/api/accounts/purchase-orders/import",
+            headers={"Cookie": "nova_accounts_session=" + self.account_cookie},
+            json={"po_reference":"PO-X","supplier_id":"SUP-X","currency":"AED",
+                  "approval_reference":"APP-X","lines":[{"item_code":"X","quantity":1,"unit_price":1}]},
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_invoice_upload_allows_pdf_larger_than_json_payload_limit(self):
         response = self.client.post(
             "/api/accounts/invoices",

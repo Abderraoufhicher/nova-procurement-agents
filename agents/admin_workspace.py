@@ -249,19 +249,21 @@ def build_excel(role="accounts_manager"):
       ("Purchase Requests", "SELECT * FROM purchase_requests ORDER BY created_at DESC"),
       ("PR History", "SELECT * FROM purchase_request_events ORDER BY event_id DESC"),
       ("Invoices", "SELECT invoice_id,supplier_name,invoice_number,po_reference,invoice_date,due_date,currency,subtotal,tax_amount,tax_rate,total_amount,status,uploaded_at,uploaded_by,approved_by,approval_reference FROM invoices ORDER BY uploaded_at DESC"),
-      ("Purchase Orders", "SELECT h.*,m.status AS finance_status,m.approved_by,m.approved_at FROM po_headers h LEFT JOIN finance_po_meta m ON m.po_reference=h.po_reference ORDER BY h.updated_at DESC"),
+      ("Purchase Orders", "SELECT h.*,m.status AS finance_status,m.approved_by,m.approved_at,m.pr_reference,m.quotation_reference,m.po_date,m.delivery_date,m.delivery_location,m.payment_terms,m.incoterms,m.revision_no,m.discount_amount,m.shipping_cost,m.tax_rate,m.tax_amount,m.grand_total FROM po_headers h LEFT JOIN finance_po_meta m ON m.po_reference=h.po_reference ORDER BY h.updated_at DESC"),
       ("Suppliers", "SELECT supplier_id,supplier_code,legal_name,contact_name,email,phone,tax_number,payment_terms,currency,active,created_at FROM suppliers ORDER BY legal_name"),
       ("Payments", "SELECT payment_id,invoice_id,due_date,amount,currency,status,payment_reference,recorded_by,recorded_at FROM payment_schedule ORDER BY due_date"),
       ("Invoice Lines", "SELECT line_id,invoice_id,item_code,description,quantity,unit_price,line_total FROM invoice_lines"),
       ("GRN Lines", "SELECT grn_line_id,po_reference,item_code,received_quantity,grn_reference,received_date FROM grn_lines"),
-      ("PO Lines", "SELECT line_id,po_reference,item_code,description,quantity,unit_price,currency FROM po_lines"),
+      ("PO Lines", "SELECT line_id,po_reference,item_code,description,quantity,unit_price,currency,unit,specification,discount_rate,tax_rate,line_subtotal,line_tax,line_total,overall_discount FROM po_lines"),
+      ("PO History", "SELECT * FROM purchase_order_events ORDER BY created_at DESC"),
+      ("PO Revisions", "SELECT revision_no,po_reference,revision_reference,changed_by,changed_at,note FROM purchase_order_revisions ORDER BY changed_at DESC"),
       ("Audit", "SELECT * FROM workspace_audit ORDER BY event_id DESC"),
       ("Invoice History", "SELECT * FROM invoice_events ORDER BY created_at DESC")
     ]
     if role in ("purchase_officer", "purchase_manager"):
-        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "PR History", "Purchase Orders", "Suppliers", "PO Lines")]
+        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "PR History", "Purchase Orders", "Suppliers", "PO Lines", "PO History", "PO Revisions")]
     elif role == "procurement_viewer":
-        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "PR History")]
+        datasets = [x for x in datasets if x[0] in ("Purchase Requests", "PR History", "Purchase Orders", "PO Lines", "PO History", "PO Revisions")]
     with accounts._connect() as db:
         _init(db)
         finance_integration._init(db)
