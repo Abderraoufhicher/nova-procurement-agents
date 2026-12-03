@@ -5,6 +5,8 @@ from uagents import Agent, Context
 from agents.procurement_protocol import (
     NegotiationPlanRequest,
     NegotiationPlanResponse,
+    PurchaseOrderDraftRequest,
+    PurchaseOrderDraftResponse,
     SupplierResearchRequest,
     RFQPreparationRequest,
     RFQPreparationResponse,
@@ -57,6 +59,26 @@ async def send_smoke_test(ctx: Context):
     )
     await ctx.send(
         MANAGER_ADDRESS,
+        PurchaseOrderDraftRequest(
+            request_id="NOVA-PO-SMOKE-TEST-001",
+            supplier_name="Test Supplier",
+            supplier_address="Test address",
+            quotation_reference="TEST-QUOTE-001",
+            material="Test material",
+            specification="Test specification",
+            quantity=1.0,
+            unit="lot",
+            unit_price=100.0,
+            currency="AED",
+            delivery_location="Test location",
+            required_delivery_date="2099-12-31",
+            payment_terms="Test only",
+            incoterm="DAP",
+            notes="Test only; do not send.",
+        ),
+    )
+    await ctx.send(
+        MANAGER_ADDRESS,
         RFQPreparationRequest(
             request_id="NOVA-RFQ-SMOKE-TEST-001",
             material="Connectivity test material",
@@ -102,6 +124,17 @@ async def receive_negotiation_smoke_test_result(
     ctx.logger.info(f"Status: {msg.status}")
     ctx.logger.info(f"Price gap: {msg.price_gap_percent}%")
     
+
+@smoke_test_client.on_message(model=PurchaseOrderDraftResponse)
+async def receive_po_smoke_test_result(
+    ctx: Context, sender: str, msg: PurchaseOrderDraftResponse
+):
+    ctx.logger.info(f"PO smoke test response from {sender}")
+    ctx.logger.info(f"Request ID: {msg.request_id}")
+    ctx.logger.info(f"Status: {msg.status}")
+    ctx.logger.info(f"Approval required: {msg.approval_required}")
+    ctx.logger.info(f"Release allowed: {msg.release_allowed}")
+
 
 if __name__ == "__main__":
     smoke_test_client.run()
