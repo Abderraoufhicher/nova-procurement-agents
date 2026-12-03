@@ -7,6 +7,8 @@ from uagents import Agent, Context
 from agents.procurement_protocol import (
     NegotiationPlanRequest,
     NegotiationPlanResponse,
+    PurchaseOrderDraftRequest,
+    PurchaseOrderDraftResponse,
     QuotationAnalysisRequest,
     QuotationAnalysisResponse,
     RFQPreparationRequest,
@@ -25,6 +27,7 @@ SUPPLIER_RESEARCH_ADDRESS = os.getenv("NOVA_SUPPLIER_RESEARCH_ADDRESS", "").stri
 QUOTATION_ANALYSIS_ADDRESS = os.getenv("NOVA_QUOTATION_ANALYSIS_ADDRESS", "").strip()
 RFQ_AGENT_ADDRESS = os.getenv("NOVA_RFQ_AGENT_ADDRESS", "").strip()
 NEGOTIATION_AGENT_ADDRESS = os.getenv("NOVA_NEGOTIATION_AGENT_ADDRESS", "").strip()
+PURCHASE_ORDER_AGENT_ADDRESS = os.getenv("NOVA_PURCHASE_ORDER_AGENT_ADDRESS", "").strip()
 
 procurement_manager = Agent(
     name="nova_procurement_manager",
@@ -46,6 +49,7 @@ async def startup(ctx: Context):
     )
     ctx.logger.info(f"RFQ route configured: {bool(RFQ_AGENT_ADDRESS)}")
     ctx.logger.info(f"Negotiation route configured: {bool(NEGOTIATION_AGENT_ADDRESS)}")
+    ctx.logger.info(f"Purchase Order route configured: {bool(PURCHASE_ORDER_AGENT_ADDRESS)}")
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -122,6 +126,97 @@ async def return_supplier_research(
     await ctx.send(requester, msg)
     ctx.storage.remove(key)
     ctx.logger.info(f"Returned supplier research response {msg.request_id}")
+
+
+@procurement_manager.on_message(model=PurchaseOrderDraftRequest)
+async def route_purchase_order_draft(
+    ctx: Context, sender: str, msg: PurchaseOrderDraftRequest
+):
+    if not PURCHASE_ORDER_AGENT_ADDRESS:
+        await ctx.send(
+            sender,
+            PurchaseOrderDraftResponse(
+                request_id=msg.request_id,
+                status="route_not_configured",
+                draft_reference="",
+                draft_text="Purchase Order Agent address is not configured.",
+                total_value=0.0,
+                currency=msg.currency,
+                approval_required=True,
+                release_allowed=False,
+                review_checks=[],
+            ),
+        )
+        return
+
+    if (
+        not msg.request_id.strip()
+        or not msg.supplier_name.strip()
+        or not msg.material.strip()
+        or not msg.specification.strip()
+        or not msg.unit.strip()
+        or not msg.currency.strip()
+        or not math.isfinite(msg.quantity)
+        or not math.isfinite(msg.unit_price)
+        or msg.quantity <= 0
+        or msg.unit_price < 0
+    ):
+        await ctx.send(
+            sender,
+            PurchaseOrderDraftResponse(
+                request_id=msg.request_id or "invalid",
+                status="invalid_request",
+                draft_reference="",
+                draft_text="Required PO fields or numeric values are invalid.",
+                total_value=0.0,
+                currency=msg.currency,
+                approval_required=True,
+                release_allowed=False,
+                review_checks=[],
+            ),
+        )
+        return
+
+    key = f"po_requester:{msg.request_id}"
+    if ctx.storage.has(key):
+        await ctx.send(
+            sender,
+            PurchaseOrderDraftResponse(
+                request_id=msg.request_id,
+                status="duplicate_request_id",
+                draft_reference="",
+                draft_text="This PO draft request ID is already being processed.",
+                total_value=0.0,
+                currency=msg.currency,
+                approval_required=True,
+                release_allowed=False,
+                review_checks=[],
+            ),
+        )
+        return
+
+    ctx.storage.set(key, sender)
+    await ctx.send(PURCHASE_ORDER_AGENT_ADDRESS, msg)
+    ctx.logger.info(f"Forwarded PO draft request {msg.request_id}")
+
+
+@procurement_manager.on_message(model=PurchaseOrderDraftResponse)
+async def return_purchase_order_draft(
+    ctx: Context, sender: str, msg: PurchaseOrderDraftResponse
+):
+    if not PURCHASE_ORDER_AGENT_ADDRESS or sender != PURCHASE_ORDER_AGENT_ADDRESS:
+        ctx.logger.warning("Ignored PO draft response from an untrusted sender.")
+        return
+
+    key = f"po_requester:{msg.request_id}"
+    if not ctx.storage.has(key):
+        ctx.logger.warning(f"No requester found for PO draft {msg.request_id}")
+        return
+
+    requester = ctx.storage.get(key)
+    await ctx.send(requester, msg)
+    ctx.storage.remove(key)
+    ctx.logger.info(f"Returned PO draft {msg.request_id}")
 
 
 @procurement_manager.on_message(model=NegotiationPlanRequest)
