@@ -58,21 +58,23 @@ def register_supplier(*, legal_name, actor, supplier_code="", contact_name="",
     currency = _clean(currency, "العملة", 3).upper()
     if not re.fullmatch(r"[A-Z]{3}", currency):
         raise ValueError("رمز العملة يجب أن يتكون من 3 أحرف.")
-    supplier_code = (supplier_code or "").strip() or "SUP-" + uuid.uuid4().hex[:8].upper()
+    supplier_code = (supplier_code or "").strip()
     with accounts._connect() as db:
         _init(db)
-        existing = db.execute(
-            "SELECT * FROM suppliers WHERE lower(legal_name)=lower(?) OR supplier_code=?",
-            (legal_name, supplier_code)).fetchone()
+        existing = db.execute("SELECT * FROM suppliers WHERE lower(legal_name)=lower(?)", (legal_name,)).fetchone()
+        code_owner = db.execute("SELECT supplier_id FROM suppliers WHERE supplier_code=?", (supplier_code,)).fetchone() if supplier_code else None
+        if code_owner and (not existing or code_owner["supplier_id"] != existing["supplier_id"]):
+            raise ValueError("رمز المورد مستخدم لمورد آخر.")
         if existing:
-            if existing["legal_name"].casefold() != legal_name.casefold() or existing["supplier_code"] != supplier_code:
-                raise ValueError("اسم المورد أو رمزه مستخدم لمورد آخر.")
+            if supplier_code and existing["supplier_code"] != supplier_code:
+                raise ValueError("لا يمكن تغيير رمز المورد بعد تسجيله.")
             db.execute("""UPDATE suppliers SET contact_name=?,email=?,phone=?,address=?,
                 tax_number=?,payment_terms=?,currency=?,updated_at=? WHERE supplier_id=?""",
                 (contact_name.strip(), email.strip(), phone.strip(), address.strip(),
                  tax_number.strip(), payment_terms.strip(), currency, _now(), existing["supplier_id"]))
             supplier_id = existing["supplier_id"]
         else:
+            supplier_code = supplier_code or "SUP-" + uuid.uuid4().hex[:8].upper()
             supplier_id = "SUP-" + uuid.uuid4().hex[:12].upper()
             db.execute("""INSERT INTO suppliers
                 (supplier_id,supplier_code,legal_name,contact_name,email,phone,address,
@@ -108,8 +110,6 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
     if not isinstance(lines, list) or not lines or len(lines) > 200:
         raise ValueError("يجب إدخال 1 إلى 200 بند في أمر الشراء.")
     supplier = get_supplier(supplier_id)
-    if supplier["currency"] != currency:
-        raise ValueError("عملة أمر الشراء لا تطابق العملة الأساسية للمورد.")
     normalized = []
     seen = set()
     for line in lines:
@@ -121,6 +121,11 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         if qty <= 0 or price < 0:
             raise ValueError("كمية وسعر بند أمر الشراء غير صالحين.")
         normalized.append((code, str(line.get("description", ""))[:300], qty, price))
+    with accounts._connect() as db:
+        _init(db)
+        existing = db.execute("SELECT supplier_id FROM finance_po_meta WHERE po_reference=?", (po_reference,)).fetchone()
+        if existing and existing["supplier_id"] != supplier_id:
+            raise ValueError("لا يمكن تغيير المورد لأمر شراء مسجل.")
     accounts.upsert_po_header(po_reference=po_reference,
         supplier_name=supplier["legal_name"], currency=currency,
         approved_reference=approval_reference, actor=actor)
@@ -130,10 +135,6 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
             currency=currency, actor=actor)
     with accounts._connect() as db:
         _init(db)
-        existing = db.execute("SELECT supplier_id FROM finance_po_meta WHERE po_reference=?",
-                               (po_reference,)).fetchone()
-        if existing and existing["supplier_id"] != supplier_id:
-            raise ValueError("لا يمكن تغيير المورد لأمر شراء مسجل.")
         db.execute("""INSERT INTO finance_po_meta
             (po_reference,supplier_id,status,source,approved_by,approved_at)
             VALUES (?,?,'approved',?,?,?)
