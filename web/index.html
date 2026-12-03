@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>NOVA | مساحة المشتريات</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--line:#26364b;--muted:#9aabc0;--text:#edf4fc;--accent:#d6a84f;--ok:#55c69a;--bad:#ff817d}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#101b2c,#09111d 65%);color:var(--text);font:15px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:26px max(20px,calc((100% - 1120px)/2));border-bottom:1px solid var(--line);background:#101a2a}
+h1{margin:0;font-size:25px}header p{margin:5px 0 0;color:var(--muted)}
+main{max-width:1120px;margin:26px auto;padding:0 18px;display:grid;grid-template-columns:260px 1fr;gap:18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+nav{display:grid;gap:7px}nav button{background:transparent;color:var(--text);border:1px solid transparent;text-align:right;padding:10px 12px;border-radius:9px;cursor:pointer;font:inherit}nav button.active,nav button:hover{background:#1b2b40;border-color:#344b67}
+h2{font-size:18px;margin:0 0 12px}.hint{color:var(--muted);font-size:13px;margin:0 0 14px}
+label{display:block;margin:10px 0 5px;color:#d9e4f1}select,textarea,input{width:100%;border:1px solid #34465e;border-radius:9px;background:#0b1422;color:var(--text);padding:11px;font:14px/1.6 ui-monospace,monospace}
+textarea{min-height:280px;direction:ltr;text-align:left;resize:vertical}#response{min-height:170px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button.action{border:1px solid #52657e;border-radius:9px;padding:9px 14px;background:#22354c;color:white;cursor:pointer;font:inherit}button.primary{background:#b48635;color:#111827;border-color:#d6a84f;font-weight:700}
+.notice{border:1px solid #7b6030;background:#332916;color:#f5dfb1;padding:12px;border-radius:10px;margin:0 0 16px}
+.status{min-height:24px;color:var(--ok);font-size:13px}.bad{color:var(--bad)}.small{font-size:12px;color:var(--muted)}
+footer{max-width:1120px;margin:0 auto 30px;padding:0 18px;color:var(--muted);font-size:12px}
+@media(max-width:760px){main{grid-template-columns:1fr}nav{grid-template-columns:repeat(2,minmax(0,1fr))}header{padding:20px}}
+</style></head>
+<body>
+<header><h1>NOVA <span style="color:var(--accent)">/</span> مساحة المشتريات الذكية</h1><p>لوحة إعداد ومراجعة الطلبات — Procurement Workspace</p></header>
+<main>
+<aside class="panel"><h2>الوكلاء والمهام</h2><p class="hint">اختر المهمة لتحميل نموذج مطابق لبروتوكول الرسائل.</p><nav id="nav"></nav></aside>
+<section class="panel">
+<div class="notice"><strong>وضع آمن — إعداد ومراجعة فقط.</strong><br>هذه النسخة لا ترسل رسائل إلى الوكلاء ولا تنشئ التزامات. لا توجد واجهة اتصال آمنة منشورة بعد. أوامر الشراء تبقى مسودات وتتطلب موافقة بشرية.</div>
+<h2 id="taskTitle">بحث الموردين</h2><p class="hint" id="taskHint">أدخل البيانات ثم انسخ JSON لاستخدامه في قناة الوكيل بعد تفعيل الربط الآمن.</p>
+<label for="payload">بيانات الطلب (JSON)</label><textarea id="payload" spellcheck="false"></textarea>
+<div class="actions"><button class="action primary" id="validate">تحقق من JSON</button><button class="action" id="copy">نسخ الطلب</button><button class="action" id="download">تنزيل JSON</button><button class="action" id="reset">إعادة النموذج</button></div>
+<div class="status" id="status" role="status"></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+<h2>مراجعة نتيجة الوكيل</h2><p class="hint">الصق هنا رد الوكيل بصيغة JSON لمراجعته وتنسيقه.</p>
+<label for="response">رد الوكيل (JSON)</label><textarea id="response" spellcheck="false" placeholder='{"status":"..."}'></textarea>
+<div class="actions"><button class="action" id="review">فحص وعرض النتيجة</button><button class="action" id="clearResponse">مسح</button></div>
+<div class="status" id="reviewStatus" role="status"></div><pre id="pretty" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe8f7"></pre>
+</section></main>
+<footer>لا تُدخل كلمات Seed أو مفاتيح API أو بيانات اعتماد في هذه الصفحة. لا تحفظ الصفحة أي بيانات على الخادم. النسخة الحالية أداة تجهيز محلية داخل المتصفح فقط.</footer>
+<script>
+const templates = [
+{id:"supplier",name:"بحث الموردين",hint:"بحث عن موردين لمادة محددة. النتائج يجب أن تكون موثقة بمصدر؛ محرك البحث الحي غير موصول بعد.",data:{request_id:"SUP-2026-001",material:"Carbon steel plate",specification:"ASTM A36, 10 mm",delivery_location:"Ras Al Khaimah, UAE",required_quantity:10}},
+{id:"quotes",name:"تحليل عروض الأسعار",hint:"أدخل عروض الموردين بنفس العملة وبوحدة قابلة للمقارنة.",data:{request_id:"QUO-2026-001",quantity:100,quotations:[{supplier_name:"Supplier A",unit_price:12.5,currency:"AED",delivery_days:7,payment_terms:"30 days",quotation_reference:"Q-001"},{supplier_name:"Supplier B",unit_price:11.9,currency:"AED",delivery_days:12,payment_terms:"Advance",quotation_reference:"Q-002"}]}},
+{id:"rfq",name:"إعداد طلب RFQ",hint:"ينشئ مسودة RFQ وقائمة تحقق فقط؛ لا يرسلها للمورد.",data:{request_id:"RFQ-2026-001",material:"Threaded rod",specification:"M27, ASTM A36, HDG",quantity:500,unit:"pcs",delivery_location:"Ras Al Khaimah, UAE",required_delivery_date:"2026-12-20",response_deadline:"2026-12-08",payment_terms:"To be confirmed",requested_documents:["Quotation","MTC","Delivery schedule"]}},
+{id:"negotiation",name:"خطة التفاوض",hint:"يجهز رسالة تفاوض للمراجعة اعتماداً على السعر الحالي والسعر المستهدف.",data:{request_id:"NEG-2026-001",supplier_name:"Supplier A",current_unit_price:15,target_unit_price:13.5,currency:"AED",quantity:500,delivery_days:10,payment_terms:"30 days",objectives:["Reduce unit price","Confirm delivery date"],constraints:["Maintain approved specification"]}},
+{id:"po",name:"مسودة أمر شراء",hint:"مسودة فقط. لا إصدار ولا إرسال ولا التزام مالي دون موافقة بشرية.",data:{request_id:"PO-DRAFT-2026-001",supplier_name:"Supplier A",supplier_address:"",quotation_reference:"Q-001",material:"Threaded rod",specification:"M27, ASTM A36, HDG",quantity:500,unit:"pcs",unit_price:13.5,currency:"AED",delivery_location:"Ras Al Khaimah, UAE",required_delivery_date:"2026-12-20",payment_terms:"30 days",incoterm:"DAP",notes:"Draft for internal review only"}},
+{id:"followup",name:"متابعة أمر الشراء",hint:"سجل حالة التوريد وقارن تاريخ التسليم الفعلي بالموعد الموعود.",data:{request_id:"FUP-2026-001",po_reference:"PO-001",supplier_name:"Supplier A",update_status:"Dispatched",promised_delivery_date:"2026-12-15",actual_delivery_date:"",tracking_reference:"",notes:"Awaiting supplier update"}},
+{id:"inventory",name:"إدارة المخزون",hint:"أدخل الرصيد الحالي وحد إعادة الطلب والكمية المقترحة.",data:{request_id:"INV-2026-001",item_code:"MAT-001",material:"Carbon steel plate",location:"Main Warehouse",on_hand:120,minimum_stock:50,reorder_quantity:100,unit:"pcs"}},
+{id:"forecast",name:"توقع الطلب",hint:"أدخل استهلاك الأشهر السابقة، مهلة التوريد بالأيام، ومخزون الأمان.",data:{request_id:"FC-2026-001",material:"Carbon steel plate",monthly_consumption:[80,90,85,100,95,110],lead_time_days:30,safety_stock:40,current_stock:120,unit:"pcs"}}
+];
+let selected=templates[0];
+const nav=document.getElementById("nav"),payload=document.getElementById("payload");
+function load(t){selected=t;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.id===t.id));document.getElementById("taskTitle").textContent=t.name;document.getElementById("taskHint").textContent=t.hint;payload.value=JSON.stringify(t.data,null,2);document.getElementById("status").textContent="";}
+templates.forEach(t=>{const b=document.createElement("button");b.textContent=t.name;b.dataset.id=t.id;b.onclick=()=>load(t);nav.appendChild(b)});
+function parsed(el){return JSON.parse(el.value)}
+document.getElementById("validate").onclick=()=>{try{const v=parsed(payload);if(!v.request_id||typeof v.request_id!=="string")throw Error("request_id مطلوب كنص");document.getElementById("status").textContent="JSON صحيح — request_id موجود.";document.getElementById("status").className="status"}catch(e){document.getElementById("status").textContent="خطأ: "+e.message;document.getElementById("status").className="status bad"}};
+document.getElementById("copy").onclick=async()=>{try{parsed(payload);await navigator.clipboard.writeText(payload.value);document.getElementById("status").textContent="تم نسخ الطلب."}catch(e){document.getElementById("status").textContent="تعذر النسخ أو JSON غير صالح: "+e.message;document.getElementById("status").className="status bad"}};
+document.getElementById("download").onclick=()=>{try{parsed(payload);const a=document.createElement("a"),u=URL.createObjectURL(new Blob([payload.value],{type:"application/json"}));a.href=u;a.download=selected.id+"-request.json";a.click();URL.revokeObjectURL(u);document.getElementById("status").textContent="تم تجهيز ملف JSON للتنزيل."}catch(e){document.getElementById("status").textContent="JSON غير صالح: "+e.message;document.getElementById("status").className="status bad"}};
+document.getElementById("reset").onclick=()=>load(selected);
+document.getElementById("review").onclick=()=>{try{const v=parsed(document.getElementById("response"));document.getElementById("pretty").textContent=JSON.stringify(v,null,2);document.getElementById("reviewStatus").textContent="تم تحليل الرد. راجع الحقول والحالة قبل أي إجراء.";document.getElementById("reviewStatus").className="status"}catch(e){document.getElementById("reviewStatus").textContent="رد غير صالح بصيغة JSON: "+e.message;document.getElementById("reviewStatus").className="status bad";document.getElementById("pretty").textContent=""}};
+document.getElementById("clearResponse").onclick=()=>{document.getElementById("response").value="";document.getElementById("pretty").textContent="";document.getElementById("reviewStatus").textContent=""};
+load(selected);
+</script></body></html>
