@@ -1,51 +1,90 @@
-# Browser-only deployment guide
+# NOVA browser and agent deployment
 
 ## Cost and installation constraints
 
-Use GitHub Codespaces and Fetch.ai Agentverse mailbox features only within their currently available free allowances. Check the remaining quota before starting or leaving a Codespace running. Do not enable paid billing, paid APIs or paid hosting without explicit approval.
+Run the Python environment inside GitHub Codespaces from the browser. No software is installed on the user's computer. Check the current free Codespaces quota before starting; stop the Codespace when finished. Do not enable paid billing or paid APIs without explicit approval.
 
-No software needs to be installed on the user's computer. The Python environment and commands run inside the browser-opened Codespace.
+## 1. Prepare private secrets
 
-## Required configuration
+In GitHub, open repository **Settings → Secrets and variables → Codespaces**. Add these as Codespaces secrets (never commit them):
 
-The `.env.example` file documents variable names. Set real values as Codespaces secrets/environment variables or in a private, untracked `.env` file inside the Codespace. Use a separate private seed for each agent. Never use the example placeholders, commit real seeds, or paste them into chat.
+- All ten private seeds listed in `.env.example`: one unique seed for each of the nine agents plus the smoke-test client.
+- `NOVA_BRIDGE_API_TOKEN`: a random secret of at least 32 characters.
+- Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and all eight specialist address variables after the corresponding agents have been started and their addresses copied from their Inspector logs.
 
-Configure the manager and specialist seed variables listed in `.env.example`, all specialist agent addresses used by the Manager, and `NOVA_PROCUREMENT_MANAGER_ADDRESS` for all specialist agents and the smoke-test client.
+Do not reuse old seeds from earlier commits. Since earlier source history contained hard-coded seed phrases, treat any such phrase that was ever used as compromised and generate a new seed. Keep the repository Private before storing operational configuration or business data.
 
-## Static workspace preview
+## 2. Start a Codespace
 
-The browser request composer is in `web/index.html`. To preview it in a Codespace:
+Open the repository in GitHub Codespaces. In its terminal:
 
 ```bash
-python -m http.server 8000 --directory web
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-Open the Ports panel and preview port 8000. This is a static, dependency-free interface. It prepares JSON for all eight workflows, validates syntax, and formats pasted responses. It does not send requests to Agentverse and does not contain credentials.
+On Windows PowerShell inside a Codespace, activate with `.venv\\Scripts\\Activate.ps1`; the hosted Codespace itself is normally Linux.
 
-## Agent startup workflow
+Add the secrets as environment variables in the Codespace terminal session or configure them through Codespaces secrets. Do not paste secret values into chat or repository files.
 
-1. Open this repository in GitHub Codespaces from the browser.
-2. In the Codespaces terminal, create a Python virtual environment and install dependencies from `requirements.txt`. This installs only inside the cloud Codespace, not on the user's device.
-3. Set the manager and all specialist seed variables securely as Codespaces secrets.
-4. Start the Supplier Research agent first with `python -m agents.supplier_research`.
-5. Open the Agent Inspector URL printed in the Codespaces terminal. In Agentverse, connect this agent using **Connect → Mailbox** and finish the mailbox setup.
-6. Copy its `agent1q...` address into `NOVA_SUPPLIER_RESEARCH_ADDRESS` for the Manager.
-7. Start each remaining specialist agent and connect each separately using **Connect → Mailbox**.
-8. Connect the Manager separately using **Connect → Mailbox**.
-9. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for all specialist agents, then restart them so the address is loaded.
-10. Set all specialist agent addresses for the Manager and restart the Manager.
-11. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`. Connect the smoke-test client's Inspector using **Connect → Mailbox**.
+## 3. Register the nine agents
 
-The manager and specialist agents use `mailbox=True`, so they do not require a public `127.0.0.1` endpoint. Agentverse mailbox queues messages while an agent is offline, but the Codespace process must be running to handle them.
+Start each specialist in its own Codespaces terminal using the command below. For each one:
 
-## Security requirements before live browser messaging
+1. Read its printed Agent Inspector URL and address.
+2. Open the Inspector URL.
+3. In Agentverse, choose **Connect → Mailbox** and complete registration.
+4. Copy the resulting `agent1q...` address into the corresponding manager address secret.
 
-Do not connect the public static page directly to an agent endpoint. A live console requires a private bridge service with authentication, strict message-model validation, rate limiting, origin restrictions, timeouts, request correlation, audit logging, and an explicit human approval gate. Keep all bridge credentials in Codespaces secrets; never embed a token in `web/index.html`.
+Commands:
 
-## Validation
+```bash
+python -m agents.supplier_research
+python -m agents.quotation_analysis
+python -m agents.rfq_agent
+python -m agents.negotiation_agent
+python -m agents.purchase_order_agent
+python -m agents.follow_up_agent
+python -m agents.inventory_agent
+python -m agents.demand_forecast_agent
+```
 
-GitHub Actions runs Python compilation and standard-library unit tests on pushes and pull requests. Review the workflow result before proceeding. These checks do not replace live Agentverse end-to-end tests.
+After all eight specialist addresses are configured, start the manager:
 
-## Current functional boundary
+```bash
+python -m agents.procurement_manager
+```
 
-The Supplier Research agent currently has no live supplier search provider. Do not treat its response as completed market research. A verified supplier-data/search provider and source-capture process must be integrated before sourcing work is considered complete.
+Connect the Manager's Inspector using **Connect → Mailbox**. Copy its address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` and restart specialists if their manager address was changed.
+
+Each running process must remain active to handle messages. Mailbox can queue messages while an agent is offline, but it cannot execute code while the Codespace process is stopped.
+
+## 4. Start the authenticated browser console
+
+Set `NOVA_PROCUREMENT_MANAGER_ADDRESS` and `NOVA_BRIDGE_API_TOKEN` in the bridge terminal environment, then run:
+
+```bash
+uvicorn agents.api_bridge:app --host 0.0.0.0 --port 8080
+```
+
+Open the Codespaces **Ports** panel and open port 8080 in the browser. The bridge serves both the static workspace and the API from the same origin. In the page, enter the bridge token into the password field and select **إرسال إلى الوكيل**. The token is held only in page memory and sent in the Authorization header; it is not saved to browser storage.
+
+The bridge applies bearer authentication, constant-time token comparison, request-size limits, basic per-IP rate limiting, typed message validation and bounded query timeouts. Keep the forwarded port private to the owner. Use HTTPS. Do not publish this port or share the token.
+
+## 5. Supplier discovery
+
+The Supplier Research agent uses the no-key `ddgs` public search package. It returns source links and retrieval timestamps. Search hits are explicitly marked `unverified_search_lead`; company identity, location, product compliance, MTC, stock, business contacts and delivery must be independently checked before onboarding a supplier. Search results are not endorsements or verified supplier records.
+
+Set `NOVA_SUPPLIER_SEARCH_ENABLED=false` to disable public discovery.
+
+## 6. Purchase-order safety
+
+The Purchase Order workflow creates drafts only. The Manager forcibly sets `approval_required=true` and `release_allowed=false` on every PO response. No supplier email, PO release, payment or financial commitment is sent by this system.
+
+## 7. Validation and limitations
+
+GitHub Actions compiles the Python sources and runs unit tests. These checks do not prove that Agentverse mailbox registration, network reachability, all agent processes, or the live search provider work in the user's Codespace. Run the smoke-test client after setting its own seed and connecting it to Agentverse.
+
+The current repository is not production-ready: durable audit logging, persistent procurement records, role-based approval, supplier verification workflow and live end-to-end tests remain to be completed.
