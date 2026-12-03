@@ -12,6 +12,7 @@ The `.env.example` file documents variable names. Set real values as Codespaces 
 
 - `NOVA_PROCUREMENT_MANAGER_SEED`
 - `NOVA_SUPPLIER_RESEARCH_SEED`
+- `NOVA_QUOTATION_ANALYSIS_SEED`
 - `NOVA_SUPPLIER_RESEARCH_ADDRESS` (used by Manager)
 - `NOVA_QUOTATION_ANALYSIS_ADDRESS` (used by Manager)
 - `NOVA_PROCUREMENT_MANAGER_ADDRESS` (used by both specialist agents)
@@ -31,9 +32,10 @@ Use a separate private seed for each agent. Never use the example placeholders, 
 9. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
 10. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for both specialist agents, then restart them so the address is loaded.
 11. Copy the Quotation Analysis address into `NOVA_QUOTATION_ANALYSIS_ADDRESS` for the Manager and restart the Manager.
-12. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`. The client sends a clearly labelled test request through the Manager and logs the returned status. The expected current result is `research_provider_not_configured`, not a list of invented suppliers.
+12. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`.
+13. Open the smoke-test client's Inspector URL and connect it using **Connect → Mailbox**. The client sends a clearly labelled test request through the Manager and logs the returned status. The expected current result is `research_provider_not_configured`, not a list of invented suppliers.
 
-The two agents use `mailbox=True`, so they do not require a public `127.0.0.1` endpoint. Agentverse mailbox queues messages while an agent is offline, but the Codespace process must be running to handle them.
+The manager and specialist agents use `mailbox=True`, so they do not require a public `127.0.0.1` endpoint. Agentverse mailbox queues messages while an agent is offline, but the Codespace process must be running to handle them.
 
 ## Validation
 
