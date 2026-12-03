@@ -73,6 +73,8 @@ class AdminWorkspaceTests(unittest.TestCase):
             "quantity": 10, "unit": "pcs", "needed_by": "2027-01-15",
         }, "buyer")
         admin_workspace.review_purchase_request(req["request_id"], "approve", "purchase-manager")
+        admin_workspace.review_purchase_request(req["request_id"], "convert", "purchase-manager",
+                                                po_reference="PO-ADMIN-01")
         supplier = finance_integration.register_supplier(
             legal_name="Steel Supplier LLC", actor="accounts-manager",
             supplier_code="STEEL-01", currency="AED",
@@ -80,6 +82,7 @@ class AdminWorkspaceTests(unittest.TestCase):
         po = finance_integration.import_purchase_order(
             po_reference="PO-ADMIN-01", supplier_id=supplier["supplier_id"],
             currency="AED", approval_reference="PO-APPROVED-01", actor="purchase-manager",
+            pr_reference=req["request_id"],
             lines=[{"item_code":"BAR-01","description":"Steel bar","quantity":10,"unit_price":100}],
         )
         self.assertEqual(po["po_total"], 1000)
