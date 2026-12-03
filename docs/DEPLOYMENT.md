@@ -27,7 +27,7 @@ The `.env.example` file documents variable names. Set real values as Codespaces 
 - `NOVA_FOLLOW_UP_AGENT_ADDRESS` (used by Manager)
 - `NOVA_INVENTORY_AGENT_ADDRESS` (used by Manager)
 - `NOVA_DEMAND_FORECAST_AGENT_ADDRESS` (used by Manager)
-- `NOVA_PROCUREMENT_MANAGER_ADDRESS` (used by both specialist agents)
+- `NOVA_PROCUREMENT_MANAGER_ADDRESS` (used by all specialist agents and the smoke-test client)
 
 Use a separate private seed for each agent. Never use the example placeholders, commit real seeds, or paste them into chat.
 
