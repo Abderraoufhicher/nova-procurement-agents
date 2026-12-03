@@ -1,7 +1,6 @@
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -15,16 +14,40 @@ class WorkspaceTests(unittest.TestCase):
             with self.subTest(workflow_id=workflow_id):
                 self.assertIn('id:"' + workflow_id + '"', page)
 
-    def test_workspace_does_not_send_network_requests_or_embed_secrets(self):
+    def test_workspace_uses_bearer_auth_without_persisting_token(self):
         page = (ROOT / "web" / "index.html").read_text()
-        for forbidden in ["fetch(", "XMLHttpRequest", "WebSocket", "Bearer ", "NOVA_.*_SEED"]:
-            with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, page)
+        self.assertIn('Authorization":"Bearer "+token', page)
+        self.assertIn('type="password"', page)
+        self.assertNotIn("localStorage", page)
+        self.assertNotIn("sessionStorage", page)
 
-    def test_workspace_warns_that_it_is_not_live_and_po_requires_approval(self):
+    def test_workspace_calls_same_origin_bridge(self):
         page = (ROOT / "web" / "index.html").read_text()
-        self.assertIn("لا ترسل رسائل", page)
-        self.assertIn("موافقة بشرية", page)
+        self.assertIn('fetch("/api/tasks/"', page)
+
+    def test_bridge_requires_strong_token_and_manager_address(self):
+        bridge = (ROOT / "agents" / "api_bridge.py").read_text()
+        self.assertIn("len(API_TOKEN) < 32", bridge)
+        self.assertIn("hmac.compare_digest", bridge)
+        self.assertIn("NOVA_PROCUREMENT_MANAGER_ADDRESS", bridge)
+        self.assertIn("MAX_BODY_BYTES", bridge)
+        self.assertIn("RATE_LIMIT", bridge)
+
+    def test_manager_exposes_all_eight_query_routes(self):
+        manager = (ROOT / "agents" / "procurement_manager.py").read_text()
+        for model in [
+            "SupplierResearchRequest", "QuotationAnalysisRequest",
+            "RFQPreparationRequest", "NegotiationPlanRequest",
+            "PurchaseOrderDraftRequest", "FollowUpUpdateRequest",
+            "InventoryUpdateRequest", "DemandForecastRequest",
+        ]:
+            with self.subTest(model=model):
+                self.assertIn(f"@procurement_manager.on_query(model={model}", manager)
+
+    def test_purchase_order_query_is_hard_blocked_from_release(self):
+        manager = (ROOT / "agents" / "procurement_manager.py").read_text()
+        self.assertIn("response.approval_required = True", manager)
+        self.assertIn("response.release_allowed = False", manager)
 
 
 if __name__ == "__main__":
