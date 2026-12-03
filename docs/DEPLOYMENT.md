@@ -76,7 +76,7 @@ sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
 pip install -r requirements.txt
 ```
 
-Open Accounts & Finance over the HTTPS forwarded port. On first use, enter the one-time bootstrap key and create the first Accounts Manager account. Remove the bootstrap key from Codespaces secrets after bootstrap. The Manager can create staff accounts with Accounts Clerk, Accounts Manager, or read-only Procurement Viewer roles. Passwords must be at least 12 characters. Sessions use signed HttpOnly, Secure, SameSite=Strict cookies and expire after eight hours.
+Open Accounts & Finance over the HTTPS forwarded port. On first use, enter the one-time bootstrap key and create the first Accounts Manager account. Rotate the bootstrap key to a fresh random value after bootstrap; the bootstrap endpoint will refuse to run once a user exists. The Manager can create staff accounts with Accounts Clerk, Accounts Manager, or read-only Procurement Viewer roles. Passwords must be at least 12 characters. Sessions use signed HttpOnly, Secure, SameSite=Strict cookies and expire after eight hours.
 
 OCR extracts up to five pages in Arabic and English when Tesseract and its language packs are installed. OCR text is a draft; staff must verify every extracted value against the source invoice.
 
