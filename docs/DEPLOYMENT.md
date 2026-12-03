@@ -29,7 +29,7 @@ On Windows PowerShell inside a Codespace, activate with `.venv\\Scripts\\Activat
 
 Add the secrets as environment variables in the Codespace terminal session or configure them through Codespaces secrets. Do not paste secret values into chat or repository files.
 
-## 3. Register the nine agents
+Before starting the agents, run the secret-safe configuration check after all variables are configured:\n\n```bash\npython scripts/check_env.py\n```\n\nIt prints only missing variable names and never reveals secret values.\n\n## 3. Register the nine agents
 
 Start each specialist in its own Codespaces terminal using the command below. For each one:
 
