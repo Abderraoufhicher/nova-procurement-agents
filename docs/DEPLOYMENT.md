@@ -13,8 +13,10 @@ The `.env.example` file documents variable names. Set real values as Codespaces 
 - `NOVA_PROCUREMENT_MANAGER_SEED`
 - `NOVA_SUPPLIER_RESEARCH_SEED`
 - `NOVA_QUOTATION_ANALYSIS_SEED`
+- `NOVA_RFQ_AGENT_SEED`
 - `NOVA_SUPPLIER_RESEARCH_ADDRESS` (used by Manager)
 - `NOVA_QUOTATION_ANALYSIS_ADDRESS` (used by Manager)
+- `NOVA_RFQ_AGENT_ADDRESS` (used by Manager)
 - `NOVA_PROCUREMENT_MANAGER_ADDRESS` (used by both specialist agents)
 
 Use a separate private seed for each agent. Never use the example placeholders, commit real seeds, or paste them into chat.
@@ -23,17 +25,19 @@ Use a separate private seed for each agent. Never use the example placeholders, 
 
 1. Open this repository in GitHub Codespaces from the browser.
 2. In the Codespaces terminal, create a Python virtual environment and install dependencies from `requirements.txt`. This installs only inside the cloud Codespace, not on the user's device.
-3. Set the three specialist/manager seed variables securely, including `NOVA_QUOTATION_ANALYSIS_SEED`.
+3. Set the manager and all specialist seed variables securely, including `NOVA_QUOTATION_ANALYSIS_SEED` and `NOVA_RFQ_AGENT_SEED`.
 4. Start the Supplier Research agent first with `python -m agents.supplier_research`.
 5. Open the Agent Inspector URL printed in the Codespaces terminal. In Agentverse, connect this agent using **Connect → Mailbox** and finish the mailbox setup.
 6. Copy its `agent1q...` address into `NOVA_SUPPLIER_RESEARCH_ADDRESS` for the Manager.
 7. Start the Procurement Manager with `python -m agents.procurement_manager`.
 8. Start the Quotation Analysis agent with `python -m agents.quotation_analysis` and connect it separately using **Connect → Mailbox**.
-9. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
-10. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for both specialist agents, then restart them so the address is loaded.
-11. Copy the Quotation Analysis address into `NOVA_QUOTATION_ANALYSIS_ADDRESS` for the Manager and restart the Manager.
-12. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`.
-13. Open the smoke-test client's Inspector URL and connect it using **Connect → Mailbox**. The client sends a clearly labelled test request through the Manager and logs the returned status. The expected current result is `research_provider_not_configured`, not a list of invented suppliers.
+9. Start the RFQ agent with `python -m agents.rfq_agent` and connect it separately using **Connect → Mailbox**.
+10. Connect the Manager separately using **Connect → Mailbox**. Each agent needs its own mailbox connection.
+11. Copy the Manager's `agent1q...` address into `NOVA_PROCUREMENT_MANAGER_ADDRESS` for both specialist agents, then restart them so the address is loaded.
+12. Copy the Quotation Analysis address into `NOVA_QUOTATION_ANALYSIS_ADDRESS` for the Manager and restart the Manager.
+13. Copy the RFQ Agent address into `NOVA_RFQ_AGENT_ADDRESS` for the Manager and restart the Manager.
+14. Set a separate `NOVA_SMOKE_TEST_SEED` and run `python -m agents.smoke_test_client`.
+15. Open the smoke-test client's Inspector URL and connect it using **Connect → Mailbox**. The client sends a clearly labelled test request through the Manager and logs the returned status. The expected supplier result is `research_provider_not_configured`; the RFQ result should be `draft_prepared`.
 
 The manager and specialist agents use `mailbox=True`, so they do not require a public `127.0.0.1` endpoint. Agentverse mailbox queues messages while an agent is offline, but the Codespace process must be running to handle them.
 
