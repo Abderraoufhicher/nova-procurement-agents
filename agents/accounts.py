@@ -11,6 +11,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -188,6 +189,37 @@ def invoice_path(invoice_id):
     if not path.is_file():
         raise FileNotFoundError(invoice_id)
     return path
+
+
+
+def ocr_document(content: bytes, content_type: str, languages: str = "eng+ara") -> dict:
+    """Extract review text from up to five invoice pages; requires Tesseract in runtime."""
+    if not shutil.which("tesseract"):
+        raise RuntimeError("OCR غير مهيأ. ثبّت tesseract-ocr وبيانات eng/ara داخل Codespace.")
+    try:
+        import pytesseract
+        from PIL import Image
+        if content_type == "application/pdf" or content.startswith(b"%PDF-"):
+            import fitz
+            doc = fitz.open(stream=content, filetype="pdf")
+            chunks = []
+            for page in doc[:5]:
+                pix = page.get_pixmap(matrix=fitz.Matrix(1.6, 1.6), alpha=False)
+                image = Image.open(io.BytesIO(pix.tobytes("png")))
+                chunks.append(pytesseract.image_to_string(image, lang=languages))
+            doc.close()
+            text = "\\n".join(chunks)
+        elif content_type in ALLOWED_IMAGE_TYPES:
+            image = Image.open(io.BytesIO(content))
+            text = pytesseract.image_to_string(ImageOps.exif_transpose(image), lang=languages)
+        else:
+            raise ValueError("صيغة OCR المدعومة PDF أو JPG أو PNG أو WEBP.")
+        return {"text": text[:20000], "pages_limit": 5,
+                "notice": "النص المستخرج مسودة آلية وقد يحتوي أخطاء؛ راجع الأصل قبل اعتماد أي رقم."}
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise RuntimeError("تعذر استخراج النص. تحقق من تثبيت لغات OCR وصحة الملف.") from exc
 
 
 def create_user(username, password, role):
