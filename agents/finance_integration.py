@@ -46,8 +46,10 @@ def _init(db):
     """)
     for table in ("invoices", "po_headers"):
         columns = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
-        if "supplier_id" not in columns:
-            db.execute(f"ALTER TABLE {table} ADD COLUMN supplier_id TEXT")
+        if "supplier_id" not in columns: db.execute(f"ALTER TABLE {table} ADD COLUMN supplier_id TEXT")
+    meta_columns = {r["name"] for r in db.execute("PRAGMA table_info(finance_po_meta)")}
+    for name in ("pr_reference","quotation_reference","po_date","delivery_date","delivery_location","payment_terms","incoterms"):
+        if name not in meta_columns: db.execute(f"ALTER TABLE finance_po_meta ADD COLUMN {name} TEXT NOT NULL DEFAULT \"\"")
     db.commit()
 
 
@@ -137,8 +139,11 @@ def import_purchase_order(*, po_reference, supplier_id, currency, approval_refer
         for code, desc, qty, price, unit, specification in normalized:
             db.execute("INSERT INTO po_lines (line_id,po_reference,item_code,description,quantity,unit_price,currency) VALUES (?,?,?,?,?,?,?)",
                        ("POL-"+uuid.uuid4().hex[:10],po_reference,code,desc,qty,price,currency))
-        db.execute("INSERT INTO finance_po_meta (po_reference,supplier_id,status,source,approved_by,approved_at) VALUES (?,?,'approved',?,?,?)",
-                   (po_reference,supplier_id,source,actor,_now()))
+        db.execute("""INSERT INTO finance_po_meta
+            (po_reference,supplier_id,status,source,approved_by,approved_at,pr_reference,quotation_reference,po_date,delivery_date,delivery_location,payment_terms,incoterms)
+            VALUES (?,?,"approved",?,?,?,?,?,?,?,?,?,?)""",
+            (po_reference,supplier_id,source,actor,_now(),pr_reference.strip(),quotation_reference.strip(),
+             po_date,delivery_date,delivery_location[:300],payment_terms[:300],incoterms[:80]))
         db.execute("CREATE TABLE IF NOT EXISTS purchase_order_events (event_id TEXT PRIMARY KEY, po_reference TEXT NOT NULL, event TEXT NOT NULL, actor TEXT NOT NULL, note TEXT NOT NULL, reference TEXT NOT NULL, created_at TEXT NOT NULL)")
         db.execute("INSERT INTO purchase_order_events VALUES (?,?,?,?,?,?,?)",
                    ("POEVT-"+uuid.uuid4().hex[:12],po_reference,"registered",actor,"Approved PO imported atomically",approval_reference,_now()))
