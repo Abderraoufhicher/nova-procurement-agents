@@ -18,6 +18,7 @@ supplier_research = Agent(
     name="nova_supplier_research",
     seed=RESEARCH_SEED,
     port=int(os.getenv("NOVA_SUPPLIER_RESEARCH_PORT", "8002")),
+    mailbox=True,
 )
 
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
@@ -47,6 +48,18 @@ async def research_supplier_request(
     """Accept only manager-routed requests; do not fabricate search results."""
     if not MANAGER_ADDRESS or sender != MANAGER_ADDRESS:
         ctx.logger.warning("Rejected supplier research request from an untrusted sender.")
+        return
+
+    if not msg.request_id.strip() or not msg.material.strip() or msg.required_quantity <= 0:
+        await ctx.send(
+            sender,
+            SupplierResearchResponse(
+                request_id=msg.request_id or "invalid",
+                status="invalid_request",
+                summary="Request ID, material and a positive required quantity are mandatory.",
+                suppliers=[],
+            ),
+        )
         return
 
     ctx.logger.info(
