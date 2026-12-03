@@ -44,6 +44,22 @@ class WorkspaceTests(unittest.TestCase):
             with self.subTest(model=model):
                 self.assertIn(f"@procurement_manager.on_query(model={model}", manager)
 
+    def test_environment_checker_rejects_missing_and_duplicate_seeds(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_env", ROOT / "scripts" / "check_env.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertTrue(module.validate_environment({}))
+        values = {}
+        for name in module.SEED_VARIABLES + ["NOVA_SMOKE_TEST_SEED"]:
+            values[name] = "unique-secret-" + name
+        for name in module.ADDRESS_VARIABLES:
+            values[name] = "agent1" + name.lower().replace("_", "")
+        values["NOVA_BRIDGE_API_TOKEN"] = "x" * 40
+        self.assertEqual(module.validate_environment(values), [])
+        values[module.SEED_VARIABLES[1]] = values[module.SEED_VARIABLES[0]]
+        self.assertTrue(any("must be unique" in error for error in module.validate_environment(values)))
+
     def test_supplier_search_leads_are_marked_unverified_and_sourced(self):
         protocol = (ROOT / "agents" / "procurement_protocol.py").read_text()
         supplier = (ROOT / "agents" / "supplier_research.py").read_text()
