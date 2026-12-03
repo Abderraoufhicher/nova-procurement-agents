@@ -371,8 +371,12 @@ def add_grn_line(*, po_reference, item_code, received_quantity, grn_reference, r
         db.execute("INSERT INTO grn_lines VALUES (?,?,?,?,?,?)", ("GRN-"+uuid.uuid4().hex[:10],po_reference.strip(),item_code.strip(),float(received_quantity),grn_reference.strip(),received_date))
         meta_table = db.execute("SELECT 1 FROM sqlite_master WHERE type=? AND name=?", ("table","finance_po_meta")).fetchone()
         if meta_table:
-            received_after = float(received) + float(received_quantity)
-            new_status = "completed" if received_after >= float(po["quantity"])-1e-6 else "partially_received"
+            remaining = db.execute("""SELECT COUNT(*) FROM po_lines p
+                WHERE lower(p.po_reference)=lower(?) AND COALESCE((SELECT SUM(g.received_quantity)
+                    FROM grn_lines g WHERE lower(g.po_reference)=lower(p.po_reference)
+                    AND lower(g.item_code)=lower(p.item_code)),0) < p.quantity-0.000001""",
+                (po_reference.strip(),)).fetchone()[0]
+            new_status = "completed" if remaining == 0 else "partially_received"
             db.execute("UPDATE finance_po_meta SET status=? WHERE lower(po_reference)=lower(?) AND status IN (?,?,?)", (new_status,po_reference.strip(),"approved","issued","partially_received"))
     return {"po_reference": po_reference, "item_code": item_code, "grn_reference": grn_reference, "recorded_by": actor}
 
