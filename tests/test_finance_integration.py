@@ -63,6 +63,15 @@ class FinanceIntegrationTests(unittest.TestCase):
         self.assertTrue(linked["linked"])
         self.assertEqual(linked["supplier_id"], supplier["supplier_id"])
 
+    def test_invoice_vat_rate_must_match_approved_po(self):
+        self.create_supplier_and_po()
+        invoice = self.create_invoice()
+        with accounts._connect() as db:
+            db.execute("UPDATE invoices SET tax_rate=0,tax_amount=0,subtotal=1000,total_amount=1000 WHERE invoice_id=?",
+                       (invoice["invoice_id"],))
+        with self.assertRaisesRegex(ValueError, "نسبة ضريبة الفاتورة"):
+            finance_integration.link_invoice_to_po(invoice["invoice_id"], "clerk")
+
     def test_invoice_supplier_mismatch_cannot_be_linked(self):
         self.create_supplier_and_po()
         invoice = self.create_invoice("Other Supplier LLC")
