@@ -65,6 +65,52 @@ class AccountsInvoiceTests(unittest.TestCase):
         self.assertTrue(saved.startswith(b"%PDF-"))
         self.assertEqual(record["status"], "pending_review")
 
+
+    def test_three_way_match_approval_and_payment_register(self):
+        invoice = accounts.save_invoice(
+            content=b"%PDF-1.4\\ntest", content_type="application/pdf",
+            original_name="invoice.pdf", supplier_name="Supplier",
+            invoice_number="INV-3W", po_reference="PO-3W",
+            invoice_date="2026-12-01", due_date="2027-01-01",
+            currency="AED", total_amount=100, subtotal=100,
+        )
+        accounts.upsert_po_line(po_reference="PO-3W", item_code="ITEM-1",
+            description="Steel bar", quantity=10, unit_price=10, currency="AED", actor="buyer")
+        accounts.add_grn_line(po_reference="PO-3W", item_code="ITEM-1",
+            received_quantity=10, grn_reference="GRN-3W", received_date="2026-12-02", actor="store")
+        result = accounts.set_invoice_lines(invoice["invoice_id"], [
+            {"item_code":"ITEM-1","description":"Steel bar","quantity":10,"unit_price":10}
+        ], "clerk")
+        self.assertTrue(result["matched"])
+        approved = accounts.review_invoice(invoice["invoice_id"], "approve", "manager",
+            "Checked against documents", "APR-2026-001")
+        self.assertEqual(approved["status"], "approved")
+        scheduled = accounts.schedule_payment(invoice["invoice_id"], 100, "2027-01-01", "manager")
+        self.assertEqual(scheduled["status"], "scheduled")
+        paid = accounts.record_payment(invoice["invoice_id"], "BANK-REF-001", "manager")
+        self.assertEqual(paid["status"], "paid")
+        self.assertGreaterEqual(len(accounts.invoice_history(invoice["invoice_id"])), 4)
+
+    def test_three_way_match_flags_quantity_and_price_variances(self):
+        invoice = accounts.save_invoice(
+            content=b"%PDF-1.4\\ntest", content_type="application/pdf",
+            original_name="invoice.pdf", supplier_name="Supplier",
+            invoice_number="INV-VAR", po_reference="PO-VAR",
+            invoice_date="2026-12-01", due_date="2027-01-01",
+            currency="AED", total_amount=150, subtotal=150,
+        )
+        accounts.upsert_po_line(po_reference="PO-VAR", item_code="ITEM-X",
+            description="Pipe", quantity=10, unit_price=10, currency="AED", actor="buyer")
+        accounts.add_grn_line(po_reference="PO-VAR", item_code="ITEM-X",
+            received_quantity=10, grn_reference="GRN-VAR", received_date="2026-12-02", actor="store")
+        result = accounts.set_invoice_lines(invoice["invoice_id"], [
+            {"item_code":"ITEM-X","description":"Pipe","quantity":15,"unit_price":10}
+        ], "clerk")
+        self.assertFalse(result["matched"])
+        self.assertIn("match_exception", result["status"])
+        with self.assertRaisesRegex(ValueError, "نجاح المطابقة"):
+            accounts.review_invoice(invoice["invoice_id"], "approve", "manager", "", "APR-X")
+
     def test_invoice_amount_must_be_positive(self):
         fields = self.fields()
         fields["total_amount"] = 0
