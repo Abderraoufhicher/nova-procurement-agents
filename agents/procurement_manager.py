@@ -72,6 +72,7 @@ async def startup(ctx: Context):
     ctx.logger.info(f"Purchase Order route configured: {bool(PURCHASE_ORDER_AGENT_ADDRESS)}")
     ctx.logger.info(f"Follow-up route configured: {bool(FOLLOW_UP_AGENT_ADDRESS)}")
     ctx.logger.info(f"Inventory & Demand Forecasting route configured: {bool(INVENTORY_AGENT_ADDRESS)}")
+    ctx.logger.info("Local specialist execution fallback: enabled; no extra Agentverse identities required.")
 
 
 @procurement_manager.on_interval(period=60.0)
@@ -550,8 +551,20 @@ async def return_quotation_analysis(
 # Synchronous query handlers used only by the authenticated browser bridge.
 # Existing on_message handlers remain available for native agent-to-agent traffic.
 async def _query_specialist(ctx, address, message, response_type, fallback):
+    # Keep the six NOVA roles inside the existing Procurement Manager runtime
+    # when no separate specialist identity has been provisioned. This avoids
+    # creating duplicate Agentverse agents while preserving typed task results.
     if not address:
-        return fallback("route_not_configured")
+        try:
+            from agents.local_specialists import run_local_specialist
+            response = run_local_specialist(message)
+            if isinstance(response, response_type):
+                return response
+            ctx.logger.error("Local specialist returned an unexpected response type.")
+            return fallback("local_specialist_unavailable")
+        except Exception:
+            ctx.logger.exception("Local specialist execution failed")
+            return fallback("local_specialist_unavailable")
     try:
         response, _status = await ctx.send_and_receive(
             address, message, response_type=response_type, timeout=60
