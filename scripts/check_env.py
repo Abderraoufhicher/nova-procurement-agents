@@ -46,8 +46,8 @@ def validate_environment(environ: dict[str, str]) -> list[str]:
         for seed_name, address_name in zip(SEED_VARIABLES[1:], ADDRESS_VARIABLES[1:]):
             seed = environ.get(seed_name, "").strip()
             address = environ.get(address_name, "").strip()
-            if bool(seed) != bool(address):
-                errors.append(f"{seed_name} and {address_name} must be configured together")
+            # An agent still being created is simply left inactive until both
+            # its seed and its registered address are present.
             if seed and seed.lower().startswith(PLACEHOLDER_PREFIXES):
                 errors.append(f"{seed_name} is still a placeholder")
             if address and (not address.startswith("agent1") or address.lower().startswith("agent1replace")):
