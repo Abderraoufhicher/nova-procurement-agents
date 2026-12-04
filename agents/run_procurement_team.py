@@ -74,9 +74,17 @@ def main() -> int:
         started_agents = []
         skipped_agents = []
         for module, seed_variable in TEAM:
-            if not env.get(seed_variable, "").strip():
+            address_variable = {
+                "NOVA_PROCUREMENT_MANAGER_SEED": "NOVA_PROCUREMENT_MANAGER_ADDRESS",
+                "NOVA_QUOTATION_ANALYSIS_SEED": "NOVA_QUOTATION_ANALYSIS_ADDRESS",
+                "NOVA_NEGOTIATION_AGENT_SEED": "NOVA_NEGOTIATION_AGENT_ADDRESS",
+                "NOVA_PURCHASE_ORDER_SEED": "NOVA_PURCHASE_ORDER_ADDRESS",
+                "NOVA_FOLLOW_UP_SEED": "NOVA_FOLLOW_UP_AGENT_ADDRESS",
+                "NOVA_INVENTORY_DEMAND_SEED": "NOVA_INVENTORY_DEMAND_AGENT_ADDRESS",
+            }[seed_variable]
+            if not env.get(seed_variable, "").strip() or not env.get(address_variable, "").strip():
                 skipped_agents.append(module)
-                print("Skipping {}: {} is not configured yet.".format(module, seed_variable), flush=True)
+                print("Skipping {} until both {} and {} are configured.".format(module, seed_variable, address_variable), flush=True)
                 continue
             process = subprocess.Popen([sys.executable, "-m", module], env=env)
             processes.append(process)
