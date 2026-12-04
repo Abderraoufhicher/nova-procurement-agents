@@ -83,6 +83,10 @@ INSPECTOR_CORS_HEADERS = {
 
 
 @app.api_route(
+    "/messages",
+    methods=["GET", "OPTIONS"],
+)
+@app.api_route(
     "/agent_info",
     methods=["GET", "OPTIONS"],
 )
