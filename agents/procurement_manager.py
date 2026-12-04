@@ -4,6 +4,10 @@ import os
 from datetime import datetime, timezone
 
 from uagents import Agent, Context, Protocol
+from uagents_core.utils.registration import (
+    register_chat_agent,
+    RegistrationRequestCredentials,
+)
 from uagents_core.contrib.protocols.chat import (
     ChatAcknowledgement,
     ChatMessage,
@@ -57,6 +61,24 @@ procurement_manager = Agent(
 @procurement_manager.on_event("startup")
 async def startup(ctx: Context):
     ctx.logger.info("NOVA Procurement Manager Agent started")
+    agentverse_key = os.getenv("AGENTVERSE_KEY", "").strip()
+    if agentverse_key:
+        try:
+            await asyncio.to_thread(
+                register_chat_agent,
+                "NOVA Procurement Manager",
+                "https://nova-procurement-agents.onrender.com",
+                active=True,
+                credentials=RegistrationRequestCredentials(
+                    agentverse_api_key=agentverse_key,
+                    agent_seed_phrase=MANAGER_SEED,
+                ),
+            )
+            ctx.logger.info("NOVA Procurement Manager registration with Agentverse completed.")
+        except Exception:
+            ctx.logger.exception("Agentverse chat-agent registration failed.")
+    else:
+        ctx.logger.warning("AGENTVERSE_KEY is not configured; skipping Agentverse registration.")
     ctx.logger.info(f"Agent address: {procurement_manager.address}")
     ctx.logger.info(
         f"Quotation Analysis route configured: {bool(QUOTATION_ANALYSIS_ADDRESS)}"
