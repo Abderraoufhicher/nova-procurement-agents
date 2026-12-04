@@ -36,8 +36,10 @@ def main() -> int:
             time.sleep(1.5)
             if process.poll() is not None:
                 raise RuntimeError("{} exited during startup".format(module))
+        # Render injects PORT for the public web service; local runs keep port 8080.
+        bridge_port = os.getenv("PORT", "8080")
         bridge = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "agents.api_bridge:app", "--host", "0.0.0.0", "--port", "8080"],
+            [sys.executable, "-m", "uvicorn", "agents.api_bridge:app", "--host", "0.0.0.0", "--port", bridge_port],
             env=env,
         )
         processes.append(bridge)
