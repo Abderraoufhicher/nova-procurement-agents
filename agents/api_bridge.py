@@ -267,7 +267,7 @@ def _require_platform_company(company_id: str) -> None:
 
 
 def _post_platform_event(event: dict[str, Any]) -> bool:
-    """Post one idempotent event to NOVA Platform using its JWT bearer token."""
+    """Post one idempotent event using the configured NOVA service key or legacy JWT."""
     auth_headers = _platform_auth_headers()
     if not NOVA_API_URL.startswith("https://") or auth_headers is None:
         return False
@@ -275,7 +275,7 @@ def _post_platform_event(event: dict[str, Any]) -> bool:
         response = requests.post(
             NOVA_API_URL + "/agents/events",
             json=event,
-            headers={"Authorization": "Bearer " + NOVA_API_TOKEN},
+            headers=auth_headers,
             timeout=(5, 15),
         )
         response.raise_for_status()
