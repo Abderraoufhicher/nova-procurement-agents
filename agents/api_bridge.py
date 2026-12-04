@@ -449,55 +449,44 @@ async def submit_task(
         )
 
     try:
-        envelope = await send_sync_message(
-            destination=MANAGER_ADDRESS,
-            message=message,
-            sender=generate_user_address(),
-            timeout=QUERY_TIMEOUT,
-        )
-    except Exception as exc:
-        audit("manager_unreachable", 502)
-        raise HTTPException(status_code=502, detail="Could not reach Procurement Manager.") from exc
+        # Run the existing specialist implementation in this service process.
+        # The manager's local fallback uses this same dispatcher; calling it
+        # directly avoids sending unsigned user envelopes to Agentverse mailboxes.
+        from agents.local_specialists import run_local_specialist
+        specialist_response = await asyncio.to_thread(run_local_specialist, message)
+        result = specialist_response.model_dump()
+        audit("completed", 200)
 
-    if isinstance(envelope, Envelope):
-        try:
-            result = json.loads(envelope.decode_payload())
-            audit("completed", 200)
-            company_id = str(payload.get("company_id", "")).strip()
-            if company_id:
-                event_map = {
-                    "quotes": ("quotation_received", "quotation_analysis"),
-                    "negotiation": ("negotiation_plan", "negotiation"),
-                    "po": ("purchase_order_draft", "purchase_orders"),
-                    "followup": ("follow_up_update", "supplier_follow_up"),
-                    "inventory": ("inventory_update", "inventory_demand_forecasting"),
-                    "forecast": ("demand_forecast", "inventory_demand_forecasting"),
-                }
-                event_type, source_agent = event_map[task]
-                event_payload = {"agent_input": agent_payload, "agent_result": result}
-                persisted = await publish_agent_event(
-                    company_id=company_id,
-                    request_id=message.request_id,
-                    rfq_id=str(payload.get("rfq_id") or "") or None,
-                    event_type=event_type,
-                    source_agent=source_agent,
-                    payload=event_payload,
-                )
-                result["platform_event_status"] = "persisted" if persisted else "not_confirmed"
-                if not persisted:
-                    audit("platform_event_not_confirmed", 502)
-            return result
-        except Exception as exc:
-            audit("unreadable_manager_response", 502)
-            raise HTTPException(status_code=502, detail="Manager returned an unreadable response.") from exc
-    if envelope is None:
-        audit("manager_timeout", 504)
-        raise HTTPException(status_code=504, detail="Manager response timed out.")
-    if isinstance(envelope, MsgStatus):
-        audit("manager_delivery_failed", 502)
-        raise HTTPException(status_code=502, detail=f"Manager message was not delivered: {envelope.status}")
-    audit("unsupported_manager_response", 502)
-    raise HTTPException(status_code=502, detail="Manager returned an unsupported response.")
+        event_map = {
+            "quotes": ("quotation_received", "quotation_analysis"),
+            "negotiation": ("negotiation_plan", "negotiation"),
+            "po": ("purchase_order_draft", "purchase_orders"),
+            "followup": ("follow_up_update", "supplier_follow_up"),
+            "inventory": ("inventory_update", "inventory_demand_forecasting"),
+            "forecast": ("demand_forecast", "inventory_demand_forecasting"),
+        }
+        event_type, source_agent = event_map[task]
+        event_payload = {"agent_input": agent_payload, "agent_result": result}
+        persisted = await publish_agent_event(
+            company_id=company_id,
+            request_id=message.request_id,
+            rfq_id=str(payload.get("rfq_id") or "") or None,
+            event_type=event_type,
+            source_agent=source_agent,
+            payload=event_payload,
+        )
+        result["platform_event_status"] = "persisted" if persisted else "not_confirmed"
+        if not persisted:
+            audit("platform_event_not_confirmed", 502)
+        return result
+    except HTTPException:
+        raise
+    except Exception as exc:
+        audit("local_specialist_failed", 500)
+        raise HTTPException(
+            status_code=500,
+            detail="Local procurement specialist execution failed.",
+        ) from exc
 
 
 
