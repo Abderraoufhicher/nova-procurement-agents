@@ -15,12 +15,12 @@ import time
 from dotenv import load_dotenv
 
 TEAM = [
-    "agents.quotation_analysis",
-    "agents.negotiation_agent",
-    "agents.purchase_order_agent",
-    "agents.follow_up_agent",
-    "agents.inventory_demand_agent",
-    "agents.procurement_manager",
+    ("agents.procurement_manager", "NOVA_PROCUREMENT_MANAGER_SEED"),
+    ("agents.quotation_analysis", "NOVA_QUOTATION_ANALYSIS_SEED"),
+    ("agents.negotiation_agent", "NOVA_NEGOTIATION_AGENT_SEED"),
+    ("agents.purchase_order_agent", "NOVA_PURCHASE_ORDER_SEED"),
+    ("agents.follow_up_agent", "NOVA_FOLLOW_UP_SEED"),
+    ("agents.inventory_demand_agent", "NOVA_INVENTORY_DEMAND_SEED"),
 ]
 
 
@@ -62,25 +62,33 @@ def main() -> int:
         )
         if check.returncode:
             print(
-                "NOVA bridge is available for health checks, but the six agents "
-                "were NOT started because environment validation failed. "
-                "Add the missing private variables and redeploy.",
+                "NOVA bridge is available for health checks, but agent startup was blocked "
+                "because the Procurement Manager identity or configured agent pairs are invalid. "
+                "Add the required private values and redeploy.",
                 flush=True,
             )
             while bridge.poll() is None:
                 time.sleep(2)
             return bridge.returncode or 1
 
-        for module in TEAM:
+        started_agents = []
+        skipped_agents = []
+        for module, seed_variable in TEAM:
+            if not env.get(seed_variable, "").strip():
+                skipped_agents.append(module)
+                print("Skipping {}: {} is not configured yet.".format(module, seed_variable), flush=True)
+                continue
             process = subprocess.Popen([sys.executable, "-m", module], env=env)
             processes.append(process)
             time.sleep(1.5)
             if process.poll() is not None:
                 raise RuntimeError("{} exited during startup".format(module))
+            started_agents.append(module)
 
         print(
-            "NOVA six-agent team and authenticated bridge are running. "
-            "Press Ctrl+C to stop.",
+            "NOVA staged agent deployment is running. Started: {}. Not configured yet: {}. "
+            "The same six logical agents are being enabled incrementally; no duplicate team is created."
+            .format(", ".join(started_agents), ", ".join(skipped_agents) or "none"),
             flush=True,
         )
         while all(process.poll() is None for process in processes):
