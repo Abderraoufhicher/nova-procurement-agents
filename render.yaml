@@ -1,6 +1,6 @@
 # Render blueprint: NOVA Procurement six-agent team + authenticated bridge.
 # Deploy: Render dashboard -> New -> Blueprint -> pick AbderraoufHicher/nova-procurement-agents.
-# Fill every sync: false env var with the real private values from .env.example.
+# Supply every sync: false value in Render's secret environment-variable form.
 services:
   - type: web
     name: nova-agents-bridge
@@ -10,7 +10,8 @@ services:
     buildCommand: pip install -r requirements.txt
     # Workspace UI + authenticated API bridge (platform agent_control.py targets this)
     startCommand: uvicorn agents.api_bridge:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /api/health
+    # agents.api_bridge.py exposes /health (not /api/health).
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: "3.11"
@@ -60,6 +61,13 @@ services:
         value: https://nova-api-xpv0.onrender.com
       - key: NOVA_API_TOKEN
         sync: false
+      # check_env.py is shared by the worker launcher and validates these too.
+      - key: NOVA_BRIDGE_API_TOKEN
+        sync: false
+      - key: NOVA_ACCOUNTS_SESSION_SECRET
+        sync: false
+      - key: NOVA_ACCOUNTS_BOOTSTRAP_KEY
+        sync: false
       - key: NOVA_PROCUREMENT_MANAGER_SEED
         sync: false
       - key: NOVA_QUOTATION_ANALYSIS_SEED
@@ -82,7 +90,7 @@ services:
         sync: false
       - key: NOVA_FOLLOW_UP_AGENT_ADDRESS
         sync: false
-      - key: NOVA_INVENTORY_DEMAND_AGENT_ADDRESS
+      - key: NOVA_INVENTORY_DEMAND_ADDRESS
         sync: false
       - key: NOVA_MANAGER_PORT
         value: "8001"
