@@ -1,8 +1,16 @@
+import asyncio
 import math
 import os
 from datetime import datetime, timezone
 
-from uagents import Agent, Context
+from uagents import Agent, Context, Protocol
+from uagents_core.contrib.protocols.chat import (
+    ChatAcknowledgement,
+    ChatMessage,
+    EndSessionContent,
+    TextContent,
+    chat_protocol_spec,
+)
 
 from agents.procurement_protocol import (
     DemandForecastRequest,
@@ -42,6 +50,7 @@ procurement_manager = Agent(
     seed=MANAGER_SEED,
     port=int(os.getenv("NOVA_MANAGER_PORT", "8001")),
     mailbox=True,
+    publish_agent_details=True,
 )
 
 
@@ -661,6 +670,101 @@ async def start_coordinated_rfq_team(ctx: Context, sender: str, msg: RFQTeamStar
     ]
     await ctx.send(sender, RFQTeamStartResponse(rfq_id=msg.rfq_id, status=status, agents=states))
 
+
+
+# ASI:One / Agentverse Chat Protocol for the existing Procurement Manager.
+# This exposes a read-only procurement assistant; business actions remain in NOVA.
+chat_protocol = Protocol(spec=chat_protocol_spec)
+
+
+def _ask_asi1(question: str) -> str:
+    api_key = os.getenv("ASI1_API_KEY", "").strip()
+    if not api_key:
+        return (
+            "NOVA Procurement Manager is connected to the Agent Chat Protocol, "
+            "but ASI1_API_KEY is not configured yet. Add an ASI:One API key to "
+            "the Render service environment to enable AI-generated chat answers. "
+            "The NOVA procurement workflow and its six existing agents remain separate."
+        )
+    import requests
+
+    response = requests.post(
+        "https://api.asi1.ai/v1/chat/completions",
+        headers={"Authorization": "Bearer " + api_key},
+        json={
+            "model": "asi1",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are NOVA's Procurement Manager assistant. Answer only "
+                        "questions about procurement workflows, quotations, negotiation, "
+                        "purchase orders, supplier follow-up, inventory and demand "
+                        "forecasting. You may explain and advise, but you do not have "
+                        "access to NOVA's live company records unless their contents are "
+                        "explicitly included in the user's message. Never invent supplier "
+                        "quotes, prices, stock, approvals, dates, or company data. Never "
+                        "approve or release a purchase order, award a supplier, send an "
+                        "RFQ, email, or WhatsApp message, or modify records. All such "
+                        "actions require an authorized human in the NOVA Platform. If "
+                        "asked to perform an operational action, explain that it must be "
+                        "completed through NOVA's authenticated workflow."
+                    ),
+                },
+                {"role": "user", "content": question},
+            ],
+            "max_tokens": 900,
+        },
+        timeout=(5, 35),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    answer = payload["choices"][0]["message"]["content"]
+    if isinstance(answer, list):
+        answer = " ".join(
+            str(part.get("text", "")) for part in answer if isinstance(part, dict)
+        )
+    answer = str(answer).strip()
+    return answer or "I could not produce a response. Please try again."
+
+
+@chat_protocol.on_message(ChatMessage)
+async def handle_asi_one_chat(ctx: Context, sender: str, msg: ChatMessage):
+    await ctx.send(
+        sender,
+        ChatAcknowledgement(acknowledged_msg_id=msg.msg_id),
+    )
+    question = "\\n".join(
+        item.text for item in msg.content if isinstance(item, TextContent)
+    ).strip()
+    if not question:
+        answer = "Please send a text question about NOVA procurement."
+    else:
+        try:
+            answer = await asyncio.to_thread(_ask_asi1, question)
+        except Exception:
+            ctx.logger.exception("ASI:One chat request failed")
+            answer = (
+                "The NOVA Procurement Manager is online, but the AI chat service "
+                "is temporarily unavailable. Please try again later."
+            )
+    await ctx.send(
+        sender,
+        ChatMessage(
+            content=[
+                TextContent(type="text", text=answer),
+                EndSessionContent(type="end-session"),
+            ]
+        ),
+    )
+
+
+@chat_protocol.on_message(ChatAcknowledgement)
+async def handle_asi_one_ack(ctx: Context, sender: str, msg: ChatAcknowledgement):
+    ctx.logger.debug("ASI:One chat acknowledgement received from %s", sender)
+
+
+procurement_manager.include(chat_protocol, publish_manifest=True)
 
 if __name__ == "__main__":
     procurement_manager.run()
