@@ -82,9 +82,15 @@ def main() -> int:
                 "NOVA_FOLLOW_UP_SEED": "NOVA_FOLLOW_UP_AGENT_ADDRESS",
                 "NOVA_INVENTORY_DEMAND_SEED": "NOVA_INVENTORY_DEMAND_AGENT_ADDRESS",
             }[seed_variable]
-            if not env.get(seed_variable, "").strip() or not env.get(address_variable, "").strip():
+            # The manager's address is created by its own Agentverse registration
+            # at startup; specialist agents still require both values in advance.
+            manager_agent = seed_variable == "NOVA_PROCUREMENT_MANAGER_SEED"
+            has_seed = bool(env.get(seed_variable, "").strip())
+            has_address = bool(env.get(address_variable, "").strip())
+            if not has_seed or (not manager_agent and not has_address):
                 skipped_agents.append(module)
-                print("Skipping {} until both {} and {} are configured.".format(module, seed_variable, address_variable), flush=True)
+                requirement = seed_variable if manager_agent else "{} and {}".format(seed_variable, address_variable)
+                print("Skipping {} until {} is configured.".format(module, requirement), flush=True)
                 continue
             process = subprocess.Popen([sys.executable, "-m", module], env=env)
             processes.append(process)
