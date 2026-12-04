@@ -12,6 +12,7 @@ import json
 import os
 import sqlite3
 import requests
+import httpx
 import time
 from collections import defaultdict, deque
 from typing import Any
@@ -61,6 +62,86 @@ TASK_MODELS = {
 }
 
 app = FastAPI(title="NOVA Procurement Bridge", docs_url=None, redoc_url=None)
+
+# The uAgent listens on a private secondary Render port. These narrowly scoped
+# routes let the Agentverse Inspector connect its mailbox through the public
+# bridge without exposing the agent's private listener or replacing NOVA APIs.
+AGENT_INTERNAL_URL = "http://127.0.0.1:{}".format(
+    os.getenv("NOVA_MANAGER_PORT", "8001")
+).rstrip("/")
+INSPECTOR_ORIGINS = {
+    "https://agentverse.ai",
+    "https://www.agentverse.ai",
+    "https://app.agentverse.ai",
+}
+INSPECTOR_CORS_HEADERS = {
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Team",
+    "Access-Control-Max-Age": "600",
+    "Vary": "Origin",
+}
+
+
+@app.api_route(
+    "/agent_info",
+    methods=["GET", "OPTIONS"],
+)
+@app.api_route(
+    "/connect",
+    methods=["POST", "OPTIONS"],
+)
+@app.api_route(
+    "/disconnect",
+    methods=["POST", "OPTIONS"],
+)
+async def agentverse_inspector_proxy(request: Request) -> Response:
+    origin = request.headers.get("origin", "")
+    if origin and origin not in INSPECTOR_ORIGINS:
+        raise HTTPException(status_code=403, detail="Inspector origin is not allowed.")
+
+    cors_headers = dict(INSPECTOR_CORS_HEADERS)
+    if origin:
+        cors_headers["Access-Control-Allow-Origin"] = origin
+
+    if request.method == "OPTIONS":
+        return Response(status_code=204, headers=cors_headers)
+
+    path = request.url.path
+    forwarded_headers = {}
+    for header in ("content-type", "authorization", "x-team"):
+        value = request.headers.get(header)
+        if value:
+            forwarded_headers[header] = value
+
+    target = AGENT_INTERNAL_URL + path
+    if request.url.query:
+        target += "?" + request.url.query
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0)) as client:
+            upstream = await client.request(
+                request.method,
+                target,
+                content=await request.body(),
+                headers=forwarded_headers,
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="The internal Procurement Manager endpoint is unavailable.",
+        ) from exc
+
+    response_headers = dict(cors_headers)
+    content_type = upstream.headers.get("content-type")
+    if content_type:
+        response_headers["Content-Type"] = content_type
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        headers=response_headers,
+    )
+
+
 bearer = HTTPBearer(auto_error=False)
 _hits: dict[str, deque[float]] = defaultdict(deque)
 _login_hits: dict[str, deque[float]] = defaultdict(deque)
