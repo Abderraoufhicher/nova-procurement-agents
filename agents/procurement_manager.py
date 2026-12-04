@@ -734,7 +734,7 @@ async def handle_asi_one_chat(ctx: Context, sender: str, msg: ChatMessage):
         sender,
         ChatAcknowledgement(acknowledged_msg_id=msg.msg_id),
     )
-    question = "\\n".join(
+    question = "\n".join(
         item.text for item in msg.content if isinstance(item, TextContent)
     ).strip()
     if not question:
