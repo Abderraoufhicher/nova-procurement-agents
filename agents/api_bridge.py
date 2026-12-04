@@ -82,6 +82,39 @@ INSPECTOR_CORS_HEADERS = {
 }
 
 
+@app.post("/")
+async def agentverse_message_delivery(request: Request) -> Response:
+    """Adapt Agentverse's configured service-root URL to uAgents' /submit route."""
+    forwarded_headers = {}
+    for header in ("content-type", "x-uagents-connection", "x-uagents-address"):
+        value = request.headers.get(header)
+        if value:
+            forwarded_headers[header] = value
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(75.0)) as client:
+            upstream = await client.post(
+                AGENT_INTERNAL_URL + "/submit",
+                content=await request.body(),
+                headers=forwarded_headers,
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="The internal Procurement Manager message endpoint is unavailable.",
+        ) from exc
+
+    response_headers = {}
+    content_type = upstream.headers.get("content-type")
+    if content_type:
+        response_headers["Content-Type"] = content_type
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        headers=response_headers,
+    )
+
+
 @app.api_route(
     "/messages",
     methods=["GET", "OPTIONS"],
