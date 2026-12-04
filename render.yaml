@@ -1,0 +1,100 @@
+# Render blueprint: NOVA Procurement six-agent team + authenticated bridge.
+# Deploy: Render dashboard -> New -> Blueprint -> pick AbderraoufHicher/nova-procurement-agents.
+# Fill every sync: false env var with the real private values from .env.example.
+services:
+  - type: web
+    name: nova-agents-bridge
+    runtime: python
+    plan: starter
+    rootDir: .
+    buildCommand: pip install -r requirements.txt
+    # Workspace UI + authenticated API bridge (platform agent_control.py targets this)
+    startCommand: uvicorn agents.api_bridge:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: NOVA_API_URL
+        value: https://nova-api-xpv0.onrender.com
+      - key: NOVA_API_TOKEN
+        sync: false
+      - key: NOVA_BRIDGE_API_TOKEN
+        sync: false
+      - key: NOVA_BRIDGE_QUERY_TIMEOUT
+        value: "75"
+      - key: NOVA_BRIDGE_RATE_LIMIT
+        value: "30"
+      - key: NOVA_AUDIT_DB_PATH
+        value: /tmp/nova_audit.sqlite3
+      - key: NOVA_ACCOUNTS_SESSION_SECRET
+        sync: false
+      - key: NOVA_ACCOUNTS_BOOTSTRAP_KEY
+        sync: false
+      - key: NOVA_BACKUP_ENCRYPTION_KEY
+        sync: false
+      - key: NOVA_PROCUREMENT_MANAGER_ADDRESS
+        sync: false
+      - key: NOVA_QUOTATION_ANALYSIS_ADDRESS
+        sync: false
+      - key: NOVA_NEGOTIATION_AGENT_ADDRESS
+        sync: false
+      - key: NOVA_PURCHASE_ORDER_ADDRESS
+        sync: false
+      - key: NOVA_FOLLOW_UP_AGENT_ADDRESS
+        sync: false
+      - key: NOVA_INVENTORY_DEMAND_AGENT_ADDRESS
+        sync: false
+
+  # Long-lived uAgents processes (mailbox mode); one worker hosting the whole team.
+  - type: worker
+    name: nova-agents-team
+    runtime: python
+    plan: starter
+    rootDir: .
+    buildCommand: pip install -r requirements.txt
+    startCommand: python agents/run_procurement_team.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: NOVA_API_URL
+        value: https://nova-api-xpv0.onrender.com
+      - key: NOVA_API_TOKEN
+        sync: false
+      - key: NOVA_PROCUREMENT_MANAGER_SEED
+        sync: false
+      - key: NOVA_QUOTATION_ANALYSIS_SEED
+        sync: false
+      - key: NOVA_NEGOTIATION_AGENT_SEED
+        sync: false
+      - key: NOVA_PURCHASE_ORDER_SEED
+        sync: false
+      - key: NOVA_FOLLOW_UP_SEED
+        sync: false
+      - key: NOVA_INVENTORY_DEMAND_SEED
+        sync: false
+      - key: NOVA_PROCUREMENT_MANAGER_ADDRESS
+        sync: false
+      - key: NOVA_QUOTATION_ANALYSIS_ADDRESS
+        sync: false
+      - key: NOVA_NEGOTIATION_AGENT_ADDRESS
+        sync: false
+      - key: NOVA_PURCHASE_ORDER_ADDRESS
+        sync: false
+      - key: NOVA_FOLLOW_UP_AGENT_ADDRESS
+        sync: false
+      - key: NOVA_INVENTORY_DEMAND_AGENT_ADDRESS
+        sync: false
+      - key: NOVA_MANAGER_PORT
+        value: "8001"
+      - key: NOVA_QUOTATION_ANALYSIS_PORT
+        value: "8004"
+      - key: NOVA_NEGOTIATION_AGENT_PORT
+        value: "8006"
+      - key: NOVA_PURCHASE_ORDER_PORT
+        value: "8007"
+      - key: NOVA_FOLLOW_UP_PORT
+        value: "8008"
+      - key: NOVA_INVENTORY_DEMAND_PORT
+        value: "8009"
+      - key: NOVA_SMOKE_TEST_SEED
+        sync: false
