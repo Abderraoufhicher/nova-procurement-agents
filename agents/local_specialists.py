@@ -71,8 +71,8 @@ def prepare_negotiation_plan(msg: NegotiationPlanRequest) -> NegotiationPlanResp
         counteroffer = msg.target_unit_price if has_target else 0.0
         objectives = [item.strip() for item in msg.objectives if item.strip()]
         constraints = [item.strip() for item in msg.constraints if item.strip()]
-        objective_text = "\\n".join(f"- {item}" for item in objectives) or "- Seek improved commercial value without compromising specification or delivery."
-        constraint_text = "\\n".join(f"- {item}" for item in constraints) or "- Maintain the approved technical specification and required delivery schedule."
+        objective_text = "\n".join(f"- {item}" for item in objectives) or "- Seek improved commercial value without compromising specification or delivery."
+        constraint_text = "\n".join(f"- {item}" for item in constraints) or "- Maintain the approved technical specification and required delivery schedule."
         if has_target:
             draft = f"""Dear {msg.supplier_name},
 
