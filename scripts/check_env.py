@@ -39,8 +39,10 @@ def validate_environment(environ: dict[str, str]) -> list[str]:
         manager_address = environ.get("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
         if not manager_seed or manager_seed.lower().startswith(PLACEHOLDER_PREFIXES):
             errors.append("NOVA_PROCUREMENT_MANAGER_SEED is missing or still a placeholder")
-        if not manager_address.startswith("agent1") or manager_address.lower().startswith("agent1replace"):
-            errors.append("NOVA_PROCUREMENT_MANAGER_ADDRESS must contain the registered Procurement Manager address")
+        # The manager must be allowed to start before its address exists:
+        # its Agentverse registration produces the address needed by NOVA.
+        if manager_address and (not manager_address.startswith("agent1") or manager_address.lower().startswith("agent1replace")):
+            errors.append("NOVA_PROCUREMENT_MANAGER_ADDRESS must contain a registered Procurement Manager address when provided")
 
         configured_seeds = []
         for seed_name, address_name in zip(SEED_VARIABLES[1:], ADDRESS_VARIABLES[1:]):
