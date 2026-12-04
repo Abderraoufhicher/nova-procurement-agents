@@ -2,6 +2,7 @@ import asyncio
 import math
 import os
 from datetime import datetime, timezone
+from uuid import uuid4
 
 from uagents import Agent, Context, Protocol
 from uagents_core.utils.registration import (
@@ -754,7 +755,10 @@ def _ask_asi1(question: str) -> str:
 async def handle_asi_one_chat(ctx: Context, sender: str, msg: ChatMessage):
     await ctx.send(
         sender,
-        ChatAcknowledgement(acknowledged_msg_id=msg.msg_id),
+        ChatAcknowledgement(
+            timestamp=datetime.now(timezone.utc),
+            acknowledged_msg_id=msg.msg_id,
+        ),
     )
     question = "\n".join(
         item.text for item in msg.content if isinstance(item, TextContent)
@@ -773,10 +777,12 @@ async def handle_asi_one_chat(ctx: Context, sender: str, msg: ChatMessage):
     await ctx.send(
         sender,
         ChatMessage(
+            timestamp=datetime.now(timezone.utc),
+            msg_id=uuid4(),
             content=[
                 TextContent(type="text", text=answer),
                 EndSessionContent(type="end-session"),
-            ]
+            ],
         ),
     )
 
