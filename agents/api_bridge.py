@@ -60,7 +60,7 @@ TASK_MODELS = {
     "forecast": DemandForecastRequest,
 }
 
-app = FastAPI(title="NOVA Procurement Bridge", docs_url=None, redoc_url=None)
+app = FastAPI(title="NOVA Procurement Bridge", docs_url=None, redoc_url=None, telemetry={"logs": False})
 bearer = HTTPBearer(auto_error=False)
 _hits: dict[str, deque[float]] = defaultdict(deque)
 _login_hits: dict[str, deque[float]] = defaultdict(deque)
