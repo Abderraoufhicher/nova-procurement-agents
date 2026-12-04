@@ -43,6 +43,17 @@ from agents.procurement_protocol import (
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
 NOVA_API_URL = os.getenv("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").strip().rstrip("/")
 NOVA_API_TOKEN = os.getenv("NOVA_API_TOKEN", "").strip()
+
+def _platform_auth_headers() -> dict[str, str] | None:
+    """Support long-lived NOVA service API keys and legacy JWTs."""
+    if not NOVA_API_TOKEN:
+        return None
+    if NOVA_API_TOKEN.startswith("nova_"):
+        return {"X-API-Key": NOVA_API_TOKEN}
+    if NOVA_API_TOKEN.count(".") == 2:
+        return {"Authorization": "Bearer " + NOVA_API_TOKEN}
+    return None
+
 API_TOKEN = os.getenv("NOVA_BRIDGE_API_TOKEN", "").strip()
 QUERY_TIMEOUT = int(os.getenv("NOVA_BRIDGE_QUERY_TIMEOUT", "75"))
 MAX_BODY_BYTES = 32_768
@@ -213,12 +224,13 @@ def require_configuration() -> None:
 
 def _get_platform_companies() -> list[dict[str, Any]]:
     """Return only companies accessible to the configured NOVA Platform JWT."""
-    if not NOVA_API_URL.startswith("https://") or NOVA_API_TOKEN.count(".") != 2:
-        raise HTTPException(status_code=503, detail="NOVA Platform URL or JWT is not configured.")
+    auth_headers = _platform_auth_headers()
+    if not NOVA_API_URL.startswith("https://") or auth_headers is None:
+        raise HTTPException(status_code=503, detail="NOVA Platform URL or supported service credential is not configured.")
     try:
         response = requests.get(
             NOVA_API_URL + "/procurement/companies",
-            headers={"Authorization": "Bearer " + NOVA_API_TOKEN},
+            headers=auth_headers,
             timeout=(5, 15),
         )
         response.raise_for_status()
@@ -256,7 +268,8 @@ def _require_platform_company(company_id: str) -> None:
 
 def _post_platform_event(event: dict[str, Any]) -> bool:
     """Post one idempotent event to NOVA Platform using its JWT bearer token."""
-    if not NOVA_API_URL or not NOVA_API_TOKEN or NOVA_API_TOKEN.count(".") != 2:
+    auth_headers = _platform_auth_headers()
+    if not NOVA_API_URL.startswith("https://") or auth_headers is None:
         return False
     try:
         response = requests.post(
@@ -281,7 +294,7 @@ async def publish_agent_event(
     payload: dict[str, Any],
 ) -> bool:
     """Publish agent output without blocking uAgents' async request loop."""
-    if not company_id.strip() or not NOVA_API_URL or not NOVA_API_TOKEN:
+    if not company_id.strip() or not NOVA_API_URL or _platform_auth_headers() is None:
         return False
     fingerprint_source = json.dumps(
         {
