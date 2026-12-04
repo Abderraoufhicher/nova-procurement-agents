@@ -90,7 +90,7 @@ services:
         sync: false
       - key: NOVA_FOLLOW_UP_AGENT_ADDRESS
         sync: false
-      - key: NOVA_INVENTORY_DEMAND_ADDRESS
+      - key: NOVA_INVENTORY_DEMAND_AGENT_ADDRESS
         sync: false
       - key: NOVA_MANAGER_PORT
         value: "8001"
