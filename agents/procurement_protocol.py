@@ -82,6 +82,20 @@ class RFQPreparationResponse(Model):
     checklist: list[str]
 
 
+class HistoricalPriceRecord(Model):
+    """A verified historical purchase/quotation price supplied by NOVA."""
+    date: str
+    supplier_name: str
+    material: str
+    specification: str
+    quantity: float
+    unit: str
+    unit_price: float
+    currency: str
+    source_type: str = "purchase_order"
+    source_reference: str = ""
+
+
 class NegotiationPlanRequest(Model):
     request_id: str
     supplier_name: str
@@ -93,6 +107,10 @@ class NegotiationPlanRequest(Model):
     payment_terms: str
     objectives: list[str]
     constraints: list[str]
+    material: str = ""
+    specification: str = ""
+    unit: str = ""
+    historical_prices: list[HistoricalPriceRecord] = []
 
 
 class NegotiationPlanResponse(Model):
