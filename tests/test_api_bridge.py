@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -200,10 +200,6 @@ class ApiBridgeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 413)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     @patch.dict("os.environ", {"ASI_ONE_API_KEY": "test-asi-key"})
     @patch("agents.api_bridge.requests.post")
     def test_general_company_assistant_allows_employee_and_uses_cross_functional_prompt(self, mock_post):
@@ -224,6 +220,14 @@ if __name__ == "__main__":
 
         self.assertEqual(response.status_code, 200, response.text)
         self.assertTrue(response.json()["read_only"])
+        self.assertEqual(response.json()["provider"], "ASI:One")
+        self.assertEqual(response.json()["model"], "asi1")
+        self.assertEqual(response.json()["status"], "completed")
+        self.assertTrue(response.json()["request_id"])
         prompt = mock_post.call_args.kwargs["json"]["messages"][0]["content"]
         self.assertIn("cross-functional enterprise adviser", prompt)
         self.assertIn("finance", prompt.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
