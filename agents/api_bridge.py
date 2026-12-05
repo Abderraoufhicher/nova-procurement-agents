@@ -926,7 +926,7 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
             "content into unrelated topics. Give clear, practical, structured answers with relevant examples, "
             "decision criteria, calculations or formulas when useful. For broad strategy requests, provide an "
             "actionable plan with priorities, owners by role, dependencies, risks and measurable KPIs. "
-            "The supplied company evidence is the ONLY source of company-specific facts. Never invent company "
+            "The supplied company evidence is the ONLY source of company-specific facts. Evidence may contain separate domain summaries, explicit access restrictions, and domains that are not connected. Use only the supplied fields; never infer missing tables, records, or department coverage from technical catalog metadata. Never invent company "
             "balances, revenue, costs, budgets, employee details, payroll, leave balances, project status, stock, "
             "supplier data, contracts, approvals, dates or performance figures. Separate verified facts from "
             "general professional guidance and clearly identify missing information. If a user asks about a "
@@ -972,7 +972,7 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
         answer = body["choices"][0]["message"]["content"]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("Empty model response")
-        return {"answer": answer.strip()[:22000], "model": "asi1", "read_only": True}
+        return {"answer": answer.strip()[:22000], "provider": "ASI:One", "model": "asi1", "request_id": str(uuid.uuid4()), "status": "completed", "read_only": True}
     except requests.HTTPError as exc:
         status = getattr(exc.response, "status_code", None)
         if status in (401, 403):
