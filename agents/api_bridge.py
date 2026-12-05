@@ -818,13 +818,20 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
         raise HTTPException(status_code=422, detail="Verified evidence must be text no longer than 22000 characters.")
     if language not in COPILOT_LANGUAGE_NAMES:
         raise HTTPException(status_code=422, detail="Unsupported response language.")
-    # The platform has already authenticated the user, checked active company
-    # membership, and applied role-specific data access before calling this private
-    # gateway. Accept bounded membership-role labels for cross-functional advice.
-    if not role or len(role) > 64:
-        raise HTTPException(status_code=403, detail="A valid company membership role is required.")
     if task_type not in {"procurement_strategy", "company_assistant"}:
         raise HTTPException(status_code=422, detail="Unsupported Copilot task.")
+    # Preserve the stricter procurement-strategy allowlist. General company
+    # assistance is available to ordinary active members, but remains read-only.
+    procurement_roles = {"company_admin", "procurement_manager", "procurement_user"}
+    company_roles = procurement_roles | {
+        "employee", "finance_manager", "finance_user", "accountant", "accounts_clerk",
+        "hr_manager", "hr_user", "project_manager", "project_user",
+        "warehouse_manager", "warehouse_user", "operations_manager",
+        "department_manager", "viewer",
+    }
+    allowed_roles = procurement_roles if task_type == "procurement_strategy" else company_roles
+    if role not in allowed_roles:
+        raise HTTPException(status_code=403, detail="This role cannot request the selected Copilot analysis.")
     if not isinstance(history, list) or len(history) > 8:
         raise HTTPException(status_code=422, detail="Conversation history is invalid.")
     clean_history = []
