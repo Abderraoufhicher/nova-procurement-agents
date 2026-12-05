@@ -198,3 +198,28 @@ class ApiBridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    @patch.dict("os.environ", {"ASI_ONE_API_KEY": "test-asi-key"})
+    @patch("agents.api_bridge.requests.post")
+    def test_general_company_assistant_allows_employee_and_uses_cross_functional_prompt(self, mock_post):
+        response_body = MagicMock()
+        response_body.json.return_value = {
+            "choices": [{"message": {"content": "Finance answer grounded in the supplied evidence."}}]
+        }
+        response_body.raise_for_status.return_value = None
+        mock_post.return_value = response_body
+
+        response = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "How can finance improve cash-flow forecasting?",
+                  "evidence": "No live finance records supplied.",
+                  "language": "en", "role": "employee", "task_type": "company_assistant"},
+            headers=self.headers(),
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["read_only"])
+        prompt = mock_post.call_args.kwargs["json"]["messages"][0]["content"]
+        self.assertIn("cross-functional enterprise adviser", prompt)
+        self.assertIn("finance", prompt.lower())
