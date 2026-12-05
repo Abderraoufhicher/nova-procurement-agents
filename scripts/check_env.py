@@ -102,3 +102,13 @@ if __name__ == "__main__":
             print(f"- {problem}")
         sys.exit(1)
     print("NOVA environment configuration passed. Secret values were not displayed.")
+    asi_configured = bool(
+        os.environ.get("ASI_ONE_API_KEY", "").strip()
+        or os.environ.get("ASI1_API_KEY", "").strip()
+    )
+    bridge_configured = (
+        len(os.environ.get("NOVA_BRIDGE_API_TOKEN", "").strip()) >= 32
+        and os.environ.get("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip().startswith("agent1")
+    )
+    print("ASI:One model credential: {}.".format("configured" if asi_configured else "not configured"))
+    print("Private Copilot bridge authentication: {}.".format("configured" if bridge_configured else "not configured"))
