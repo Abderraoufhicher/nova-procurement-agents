@@ -142,6 +142,59 @@ class ApiBridgeTests(unittest.TestCase):
         self.assertIn("never invent", prompt)
         self.assertIn("strictly read-only", prompt)
 
+    def test_developer_plan_is_restricted_to_development_roles(self):
+        denied = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "Add a custom asset module", "evidence": "Existing modules: HR",
+                  "language": "en", "role": "employee", "task_type": "developer_plan"},
+            headers=self.headers(),
+        )
+        self.assertEqual(denied.status_code, 403)
+
+    @patch.dict("os.environ", {"ASI_ONE_API_KEY": "test-asi-key"})
+    @patch("agents.api_bridge.requests.post")
+    def test_developer_plan_uses_json_mode_and_never_requests_executable_code(self, mock_post):
+        plan = {
+            "summary": "Create a company-only asset register.",
+            "domain": "asset_management",
+            "modules": [{
+                "name": "Company Assets",
+                "description": "Track company-owned equipment.",
+                "fields": [{
+                    "key": "asset_name", "label": "Asset name", "type": "text",
+                    "required": True, "options": []
+                }]
+            }],
+            "implementation_steps": ["Review the preview", "Run tenant-isolation tests"],
+            "security_controls": ["company_id scoping", "owner approval", "audit log"],
+            "risks": ["Duplicate asset entries"],
+            "requires_owner_approval": True,
+        }
+        response_body = MagicMock()
+        response_body.json.return_value = {
+            "choices": [{"message": {"content": __import__("json").dumps(plan)}}]
+        }
+        response_body.raise_for_status.return_value = None
+        mock_post.return_value = response_body
+
+        response = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "Add an asset register to my company",
+                  "evidence": "Existing modules: HR Requests",
+                  "language": "en", "role": "company_admin", "task_type": "developer_plan"},
+            headers=self.headers(),
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["provider"], "ASI:One")
+        self.assertTrue(response.json()["read_only"])
+        sent = mock_post.call_args.kwargs["json"]
+        self.assertEqual(sent["response_format"], {"type": "json_object"})
+        prompt = sent["messages"][0]["content"].lower()
+        self.assertIn("never produce source code", prompt)
+        self.assertIn("requires_owner_approval", prompt)
+        self.assertIn("another tenant", prompt)
+
     def test_unknown_task_and_invalid_payload_are_rejected_before_agent_query(self):
         unknown = self.client.post(
             "/api/tasks/not-a-task", json={}, headers=self.headers()
