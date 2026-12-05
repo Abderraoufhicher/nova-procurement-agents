@@ -868,7 +868,7 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
         "Pareto or spend-concentration results unless the underlying records are present. "
         "5) Category and sourcing strategy: segment categories by business criticality, supply-market complexity, "
         "value and risk; explain when to use competitive bidding, framework agreements, dual sourcing, spot buying, "
-        "long-term agreements, local sourcing or strategic partnerships. Make each choice conditional on evidence. "
+        "long-term agreements, local sourcing or strategic partnerships. Make each choice conditional on evidence. Use a category-positioning matrix when it adds value: assess business or operational impact separately from supply-market risk, then explain the sourcing response for routine or leveraged, bottleneck, and strategically critical categories. Do not assign a category to a quadrant without enough evidence. "
         "6) Supplier strategy and resilience: qualification, due diligence, capacity and quality checks, financial/"
         "operational risk review, performance scorecards, dependency mapping, alternate-source development, "
         "contingency stock and recovery planning. Never invent named suppliers or assert that an alternative exists. "
@@ -893,7 +893,7 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
         "12) Risks, decisions and missing data: rank risks by impact/likelihood only where evidence supports it; "
         "otherwise mark them as hypotheses to validate. Finish with the most important data requests and decisions. "
         "Tailor the report to the user's sector, materials, operating model, geography, constraints and stated priorities "
-        "when these appear in the evidence or question. Use realistic procurement practice and explain the 'why', "
+        "when these appear in the evidence or question. If the company or question indicates construction or contracting, tailor recommendations to project procurement: align buying plans with BOQs, approved drawings and specifications, submittals, project schedules and site delivery windows; flag long-lead equipment and critical materials early; include technical compliance, MTC/COC documentation, inspection and rejection controls, logistics/site constraints, subcontractor interfaces and variation control where relevant. If manufacturing is indicated, connect procurement to BOMs, production schedules, MRP, line-down criticality, supplier capacity, quality assurance and justified buffers. For other sectors, use their actual operating model rather than forcing construction or manufacturing examples. Use realistic procurement practice and explain the 'why', "
         "not just a list of buzzwords. Prioritize actions, show dependencies, surface trade-offs, and avoid repeating "
         "the same recommendation in multiple sections. If the user asks a narrow question, answer that question directly "
         "and do not force the full strategy template. Ask a concise clarification only when a missing detail makes a "
@@ -903,7 +903,7 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
         "numbered actions, compact tables only where they improve comparison, and specific decision rules. Avoid "
         "generic filler, repetitive boilerplate, unsupported certainty, raw API routes, JSON dumps and fragments. "
         "Preserve every company name, material/specification, reference, currency, date and numeric value exactly as supplied. "
-        "Conclude with a short 'Management decisions required' section and a short 'Data needed to sharpen this plan' "
+        "Before finalizing, silently check that the answer addresses the exact question; sector examples are justified by supplied context; major actions have an owner role, dependency and verifiable deliverable; calculations show formula and source; company-specific numbers are traceable to supplied evidence; assumptions are labelled; and repeated or generic filler is removed. If evidence is sparse, provide a phased diagnostic and data-collection plan instead of pretending to know company maturity. Conclude with a short 'Management decisions required' section and a short 'Data needed to sharpen this plan' "
         "section when relevant."
     )
     user_payload = {
