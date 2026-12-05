@@ -61,6 +61,50 @@ class ApiBridgeTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 503)
 
+    def test_copilot_gateway_requires_bridge_auth_and_allowed_procurement_role(self):
+        missing = self.client.post("/api/copilot/answer", json={})
+        denied = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "strategy", "evidence": "evidence", "language": "ar",
+                  "role": "employee", "task_type": "procurement_strategy"},
+            headers=self.headers(),
+        )
+        self.assertEqual(missing.status_code, 401)
+        self.assertEqual(denied.status_code, 403)
+
+    def test_copilot_gateway_rejects_unsupported_language(self):
+        response = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "procurement strategy", "evidence": "verified facts",
+                  "language": "bn", "role": "procurement_manager",
+                  "task_type": "procurement_strategy"},
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 422)
+
+    @patch.dict("os.environ", {"ASI_ONE_API_KEY": "test-asi-key"})
+    @patch("agents.api_bridge.requests.post")
+    def test_copilot_gateway_uses_asi1_and_returns_read_only_answer(self, mock_post):
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {
+            "choices": [{"message": {"content": "# Procurement Strategy\\n\\nEvidence-led plan."}}]
+        }
+        response = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "Build a procurement strategy",
+                  "evidence": "Active suppliers: 2; RFQs: 4.",
+                  "language": "en", "role": "procurement_manager",
+                  "task_type": "procurement_strategy"},
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["read_only"])
+        self.assertIn("Evidence-led plan", response.json()["answer"])
+        sent = mock_post.call_args.kwargs["json"]
+        self.assertEqual(sent["model"], "asi1")
+        self.assertIn("company evidence", sent["messages"][0]["content"].lower())
+        self.assertIn("Active suppliers: 2", sent["messages"][1]["content"])
+
     def test_unknown_task_and_invalid_payload_are_rejected_before_agent_query(self):
         unknown = self.client.post(
             "/api/tasks/not-a-task", json={}, headers=self.headers()
