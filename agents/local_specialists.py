@@ -69,6 +69,44 @@ def prepare_negotiation_plan(msg: NegotiationPlanRequest) -> NegotiationPlanResp
         gap = max(0.0, ((msg.current_unit_price - msg.target_unit_price) / msg.current_unit_price) * 100)
         has_target = msg.target_unit_price < msg.current_unit_price
         counteroffer = msg.target_unit_price if has_target else 0.0
+        # Use only real history supplied by NOVA. Never manufacture a benchmark.
+        history = []
+        for record in msg.historical_prices:
+            if (record.currency.strip().upper() != msg.currency.strip().upper()
+                    or not math.isfinite(record.unit_price) or record.unit_price <= 0
+                    or not math.isfinite(record.quantity) or record.quantity <= 0):
+                continue
+            if msg.material.strip() and record.material.strip().casefold() != msg.material.strip().casefold():
+                continue
+            if msg.specification.strip() and record.specification.strip().casefold() != msg.specification.strip().casefold():
+                continue
+            if msg.unit.strip() and record.unit.strip().casefold() != msg.unit.strip().casefold():
+                continue
+            history.append(record)
+        history.sort(key=lambda record: record.date, reverse=True)
+        history_lines = []
+        if history:
+            prices = [record.unit_price for record in history]
+            average_price = sum(prices) / len(prices)
+            median_price = sorted(prices)[len(prices) // 2] if len(prices) % 2 else (sorted(prices)[len(prices)//2 - 1] + sorted(prices)[len(prices)//2]) / 2
+            history_lines = [
+                f"Comparable historical records: {len(history)}",
+                f"Historical average: {average_price:.2f} {msg.currency.upper()} per {msg.unit or 'unit'}",
+                f"Historical median: {median_price:.2f} {msg.currency.upper()} per {msg.unit or 'unit'}",
+                f"Historical range: {min(prices):.2f}–{max(prices):.2f} {msg.currency.upper()}",
+                "Recent comparable records:",
+            ]
+            for record in history[:5]:
+                history_lines.append(
+                    f"- {record.date}: {record.unit_price:.2f} {record.currency.upper()} "
+                    f"({record.supplier_name}; qty {record.quantity:g} {record.unit}; "
+                    f"{record.source_type} {record.source_reference})"
+                )
+        else:
+            history_lines = [
+                "No comparable historical price records were supplied; no historical benchmark or target has been inferred."
+            ]
+
         objectives = [item.strip() for item in msg.objectives if item.strip()]
         constraints = [item.strip() for item in msg.constraints if item.strip()]
         objective_text = "\n".join(f"- {item}" for item in objectives) or "- Seek improved commercial value without compromising specification or delivery."
@@ -111,10 +149,11 @@ Best regards,
 NOVA Procurement Team
 """
             status = "target_not_below_current_price"
+        draft += "\n\nHistorical price context (internal reference only):\n" + "\n".join(history_lines) + "\n"
         return NegotiationPlanResponse(
             request_id=msg.request_id, status=status, price_gap_percent=round(gap, 2),
             suggested_counteroffer=counteroffer, draft_message=draft,
-            review_notes=[
+            review_notes=history_lines + [
                 "Confirm the target price is approved internally before sharing it.",
                 "Compare total landed cost, not unit price alone.",
                 "Check specification, quality documents, delivery date and quotation validity.",
