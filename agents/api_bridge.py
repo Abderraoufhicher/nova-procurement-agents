@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import sqlite3
 import requests
@@ -56,6 +57,7 @@ def _platform_auth_headers() -> dict[str, str] | None:
     return None
 
 API_TOKEN = os.getenv("NOVA_BRIDGE_API_TOKEN", "").strip()
+logger = logging.getLogger("nova.asi1")
 
 
 def _asi1_api_key() -> str:
@@ -78,13 +80,29 @@ def _asi1_post(*, payload: dict[str, Any], timeout: tuple[int, int]):
     if not keys:
         raise HTTPException(status_code=503, detail="The configured language model is unavailable.")
     response = None
-    for key in keys:
+    for key_index, key in enumerate(keys, start=1):
         response = requests.post(
             "https://api.asi1.ai/v1/chat/completions",
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             json=payload,
             timeout=timeout,
         )
+        if response.status_code >= 400:
+            # Log provider diagnostics only; never log credentials, prompts or response bodies.
+            try:
+                error_data = response.json().get("error", {})
+                if not isinstance(error_data, dict):
+                    error_data = {}
+            except (ValueError, AttributeError):
+                error_data = {}
+            logger.warning(
+                "ASI:One provider response rejected: status=%s key_slot=%s error_type=%s error_code=%s request_id=%s",
+                response.status_code,
+                key_index,
+                str(error_data.get("type") or "")[:80],
+                str(error_data.get("code") or "")[:80],
+                str(response.headers.get("x-request-id") or response.headers.get("request-id") or "")[:120],
+            )
         if response.status_code not in (401, 403):
             return response
     return response
