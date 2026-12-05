@@ -61,6 +61,35 @@ API_TOKEN = os.getenv("NOVA_BRIDGE_API_TOKEN", "").strip()
 def _asi1_api_key() -> str:
     """Resolve the supported ASI:One credential names consistently."""
     return os.getenv("ASI_ONE_API_KEY", "").strip() or os.getenv("ASI1_API_KEY", "").strip()
+
+
+def _asi1_api_keys() -> list[str]:
+    """Return unique configured ASI:One credentials in preferred order."""
+    values = (
+        os.getenv("ASI_ONE_API_KEY", "").strip(),
+        os.getenv("ASI1_API_KEY", "").strip(),
+    )
+    return list(dict.fromkeys(value for value in values if value))
+
+
+def _asi1_post(*, payload: dict[str, Any], timeout: tuple[int, int]):
+    """Retry with the alternate configured key only after an auth rejection."""
+    keys = _asi1_api_keys()
+    if not keys:
+        raise HTTPException(status_code=503, detail="The configured language model is unavailable.")
+    response = None
+    for key in keys:
+        response = requests.post(
+            "https://api.asi1.ai/v1/chat/completions",
+            headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+            json=payload,
+            timeout=timeout,
+        )
+        if response.status_code not in (401, 403):
+            return response
+    return response
+
+
 QUERY_TIMEOUT = int(os.getenv("NOVA_BRIDGE_QUERY_TIMEOUT", "75"))
 MAX_BODY_BYTES = 32_768
 MAX_UPLOAD_REQUEST_BYTES = MAX_INVOICE_BYTES + 256_000
@@ -522,10 +551,8 @@ def _asi1_plan(command: str, agent_key: str, instructions: str, language: str) -
         "must be in " + language_name + ". Allowed task schemas: " + json.dumps(schemas, ensure_ascii=False) + "."
     )
     try:
-        response = requests.post(
-            "https://api.asi1.ai/v1/chat/completions",
-            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
-            json={
+        response = _asi1_post(
+            payload={
                 "model": "asi1",
                 "messages": [
                     {"role": "system", "content": system_prompt},
@@ -565,10 +592,8 @@ def _asi1_summarize_results(command: str, stages: list[dict[str, Any]], language
         return ""
     language_name = {"ar": "Arabic", "fr": "French", "en": "English"}.get(language, "English")
     try:
-        response = requests.post(
-            "https://api.asi1.ai/v1/chat/completions",
-            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
-            json={
+        response = _asi1_post(
+            payload={
                 "model": "asi1",
                 "messages": [
                     {
@@ -961,10 +986,8 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
     messages.append({"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)})
     try:
         response = await asyncio.to_thread(
-            requests.post,
-            "https://api.asi1.ai/v1/chat/completions",
-            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
-            json={
+            _asi1_post,
+            payload={
                 "model": "asi1",
                 "messages": messages,
                 "temperature": 0.25,
