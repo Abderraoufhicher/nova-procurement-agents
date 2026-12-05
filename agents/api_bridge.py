@@ -258,6 +258,38 @@ def _get_platform_companies() -> list[dict[str, Any]]:
     ]
 
 
+def _get_historical_prices(company_id: str, message: NegotiationPlanRequest) -> list[dict[str, Any]]:
+    """Fetch price history from NOVA itself; never trust caller-supplied benchmarks."""
+    auth_headers = _platform_auth_headers()
+    if not NOVA_API_URL.startswith("https://") or auth_headers is None:
+        raise HTTPException(status_code=503, detail="NOVA historical-price source is not configured.")
+    try:
+        response = requests.get(
+            NOVA_API_URL + "/procurement/companies/{}/historical-prices".format(company_id),
+            params={
+                "material": message.material or None,
+                "specification": message.specification or None,
+                "unit": message.unit or None,
+                "currency": message.currency or None,
+                "limit": 250,
+            },
+            headers=auth_headers,
+            timeout=(5, 20),
+        )
+        response.raise_for_status()
+        records = response.json()
+        if not isinstance(records, list):
+            raise ValueError("Historical-price response must be a list.")
+        return [row for row in records if isinstance(row, dict)]
+    except requests.HTTPError as exc:
+        status = getattr(exc.response, "status_code", None)
+        if status in (401, 403):
+            raise HTTPException(status_code=503, detail="NOVA API credentials cannot read company price history.") from exc
+        raise HTTPException(status_code=502, detail="NOVA historical-price lookup failed.") from exc
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Could not retrieve historical prices from NOVA.") from exc
+
+
 def _require_platform_company(company_id: str) -> None:
     if not company_id.strip():
         raise HTTPException(status_code=422, detail="Select a NOVA procurement company.")
@@ -433,6 +465,11 @@ async def submit_task(
         message = model_type.model_validate(agent_payload)
         if not str(getattr(message, "request_id", "")).strip():
             raise ValueError("request_id is required")
+        if task == "negotiation":
+            # The platform database is authoritative; ignore any history sent by a client.
+            message.historical_prices = await asyncio.to_thread(
+                _get_historical_prices, company_id, message
+            )
     except HTTPException:
         raise
     except Exception as exc:
