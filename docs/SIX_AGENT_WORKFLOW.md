@@ -4,7 +4,7 @@ NOVA uses one coordinated procurement team. The Procurement Manager Agent is the
 
 1. **Procurement Manager Agent** — opens the RFQ workflow, coordinates tasks and enforces lifecycle gates.
 2. **Quotation Analysis Agent** — compares supplier quotations for commercial and technical fit.
-3. **Negotiation Agent** — prepares counter-offer recommendations and draft messages; it cannot commit terms.
+3. **Negotiation Agent** — compares the current offer with supplied, verified historical prices for matching currency/material/specification/unit; reports the number and date/source of records and derives a benchmark only when comparable records exist. It prepares counter-offer recommendations and draft messages; it cannot commit terms.
 4. **Purchase Orders Agent** — prepares a draft PO only after a human-approved supplier award; it cannot issue or release the PO.
 5. **Supplier Follow-up Agent** — monitors supplier confirmations and delivery progress after a PO exists.
 6. **Inventory & Demand Forecasting Agent** — one combined specialist for stock thresholds, replenishment signals and lead-time demand forecasts.
@@ -29,7 +29,7 @@ The Procurement Manager accepts an RFQ start event with the NOVA RFQ ID, purchas
 | Supplier Follow-up | waiting_for_po | Approved PO exists |
 | Inventory & Demand Forecasting | waiting_for_stock_data | Stock and consumption history are available |
 
-The manager is the sole coordinator. The NOVA database remains the system of record; agents do not connect directly to it. Use the RFQ ID and purchase-request number as correlation identifiers in every event.
+The manager is the sole coordinator. The NOVA database remains the system of record; agents do not connect directly to it. Historical price records must be retrieved from NOVA's purchase-order and quotation history by the authenticated platform/bridge and passed into negotiation requests. The agent filters for comparable currency, material, specification and unit, and explicitly reports when no comparable history is available; it must never invent past prices. This protocol capability does not itself create the database retrieval integration. Use the RFQ ID and purchase-request number as correlation identifiers in every event.
 
 ## Human approval boundaries
 
