@@ -39,6 +39,14 @@ class ApiBridgeTests(unittest.TestCase):
     def headers(self, token="N" * 48):
         return {"Authorization": f"Bearer {token}"}
 
+    @patch.dict("os.environ", {"ASI_ONE_API_KEY": "", "ASI1_API_KEY": "alias-test-key"})
+    def test_asi1_api_key_accepts_legacy_alias_when_primary_is_empty(self):
+        self.assertEqual(api_bridge._asi1_api_key(), "alias-test-key")
+
+    @patch.dict("os.environ", {"ASI_ONE_API_KEY": "primary-test-key", "ASI1_API_KEY": "alias-test-key"})
+    def test_asi1_api_key_prefers_primary_variable(self):
+        self.assertEqual(api_bridge._asi1_api_key(), "primary-test-key")
+
     def test_health_is_available_without_exposing_configuration(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
