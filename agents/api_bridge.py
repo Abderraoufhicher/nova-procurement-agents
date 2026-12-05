@@ -547,6 +547,52 @@ def _asi1_plan(command: str, agent_key: str, instructions: str, language: str) -
         raise HTTPException(status_code=502, detail="Could not create a task plan with ASI:One.") from exc
 
 
+def _asi1_summarize_results(command: str, stages: list[dict[str, Any]], language: str) -> str:
+    """Have the Procurement Manager consolidate specialist outputs without adding facts."""
+    api_key = os.getenv("ASI_ONE_API_KEY", "").strip()
+    if not api_key:
+        return ""
+    language_name = {"ar": "Arabic", "fr": "French", "en": "English"}.get(language, "English")
+    try:
+        response = requests.post(
+            "https://api.asi1.ai/v1/chat/completions",
+            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+            json={
+                "model": "asi1",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are NOVA Procurement Manager. Consolidate the supplied specialist stage results "
+                            "into a concise, structured management summary in " + language_name + ". "
+                            "Use only facts and figures present in the input. Do not invent missing information, "
+                            "recommend supplier awards without evidence, send messages, approve purchases, or imply "
+                            "a PO is issued. Clearly list pending human decisions and missing information. "
+                            "Return only JSON with one key: summary."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            {"original_command": command[:12000], "specialist_results": stages},
+                            ensure_ascii=False,
+                            default=str,
+                        ),
+                    },
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.1,
+            },
+            timeout=(8, 25),
+        )
+        response.raise_for_status()
+        body = response.json()
+        parsed = json.loads(body["choices"][0]["message"]["content"])
+        return str(parsed.get("summary") or "").strip()[:4000]
+    except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):
+        return ""
+
+
 @app.post("/api/commands/execute")
 async def execute_natural_language_command(
     request: Request,
@@ -701,13 +747,29 @@ async def execute_natural_language_command(
             "result": result,
         })
 
-    all_persisted = all(item["platform_event_status"] == "persisted" for item in completed)
+    manager_summary = await asyncio.to_thread(_asi1_summarize_results, command, completed, language)
+    final_summary = manager_summary or str(plan.get("summary") or "")[:500]
+    manager_event_saved = await publish_agent_event(
+        company_id=company_id,
+        request_id=prepared[0][3],
+        rfq_id=str(data.get("rfq_id") or "") or None,
+        event_type="request_status",
+        source_agent="procurement_manager",
+        payload={
+            "workflow_id": prepared[0][3],
+            "status": "completed",
+            "stage_count": len(completed),
+            "summary": final_summary,
+            "completed_stages": completed,
+        },
+    )
+    all_persisted = manager_event_saved and all(item["platform_event_status"] == "persisted" for item in completed)
     return {
         "status": "completed",
         "workflow_id": prepared[0][3],
         "agent_key": agent_key,
         "agent_name": COMMAND_AGENT_LABELS[language][agent_key],
-        "summary": str(plan.get("summary") or "")[:500],
+        "summary": final_summary,
         "stage_count": len(completed),
         "completed_stages": completed,
         "platform_event_status": "persisted" if all_persisted else "not_confirmed",
