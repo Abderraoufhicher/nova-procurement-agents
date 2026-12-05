@@ -104,6 +104,17 @@ class ApiBridgeTests(unittest.TestCase):
         self.assertEqual(sent["model"], "asi1")
         self.assertIn("company evidence", sent["messages"][0]["content"].lower())
         self.assertIn("Active suppliers: 2", sent["messages"][1]["content"])
+        self.assertEqual(sent["max_tokens"], 5000)
+        prompt = sent["messages"][0]["content"].lower()
+        for required in (
+            "current-state diagnosis", "category and sourcing strategy",
+            "total landed cost", "supplier strategy and resilience",
+            "0-30, 31-60 and 61-90 day phases", "kpi framework",
+            "management decisions required", "data needed to sharpen this plan",
+        ):
+            self.assertIn(required, prompt)
+        self.assertIn("never invent", prompt)
+        self.assertIn("strictly read-only", prompt)
 
     def test_unknown_task_and_invalid_payload_are_rejected_before_agent_query(self):
         unknown = self.client.post(
