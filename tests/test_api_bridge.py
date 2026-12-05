@@ -47,6 +47,20 @@ class ApiBridgeTests(unittest.TestCase):
     def test_asi1_api_key_prefers_primary_variable(self):
         self.assertEqual(api_bridge._asi1_api_key(), "primary-test-key")
 
+    @patch.dict("os.environ", {"ASI_ONE_API_KEY": "rejected-primary", "ASI1_API_KEY": "working-alias"})
+    @patch("agents.api_bridge.requests.post")
+    def test_asi1_post_fails_over_to_alias_after_auth_rejection(self, mock_post):
+        rejected = MagicMock()
+        rejected.status_code = 401
+        accepted = MagicMock()
+        accepted.status_code = 200
+        mock_post.side_effect = [rejected, accepted]
+        response = api_bridge._asi1_post(payload={"model": "asi1"}, timeout=(1, 1))
+        self.assertIs(response, accepted)
+        self.assertEqual(mock_post.call_count, 2)
+        self.assertEqual(mock_post.call_args_list[0].kwargs["headers"]["Authorization"], "Bearer rejected-primary")
+        self.assertEqual(mock_post.call_args_list[1].kwargs["headers"]["Authorization"], "Bearer working-alias")
+
     def test_health_is_available_without_exposing_configuration(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
