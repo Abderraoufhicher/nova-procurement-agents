@@ -195,6 +195,53 @@ class ApiBridgeTests(unittest.TestCase):
         self.assertIn("requires_owner_approval", prompt)
         self.assertIn("another tenant", prompt)
 
+    def test_developer_ecc_review_is_restricted_to_development_roles(self):
+        denied = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "Review this plan", "evidence": "Proposed plan",
+                  "language": "en", "role": "employee", "task_type": "developer_ecc_review"},
+            headers=self.headers(),
+        )
+        self.assertEqual(denied.status_code, 403)
+
+    @patch.dict("os.environ", {"ASI_ONE_API_KEY": "test-asi-key"})
+    @patch("agents.api_bridge.requests.post")
+    def test_developer_ecc_review_uses_strict_json_review_prompt(self, mock_post):
+        review = {
+            "review_status": "pass",
+            "summary": "The proposed plan is safely scoped.",
+            "acceptance_criteria": ["Every operation is scoped to one company."],
+            "test_cases": ["A different company cannot access the workspace."],
+            "security_findings": ["No generated source execution is permitted."],
+            "blocking_findings": [],
+            "requires_owner_approval": True,
+        }
+        response_body = MagicMock()
+        response_body.json.return_value = {
+            "choices": [{"message": {"content": __import__("json").dumps(review)}}]
+        }
+        response_body.raise_for_status.return_value = None
+        mock_post.return_value = response_body
+
+        response = self.client.post(
+            "/api/copilot/answer",
+            json={"question": "Review the declarative company-only plan",
+                  "evidence": "Plan: company-only custom module",
+                  "language": "en", "role": "company_admin",
+                  "task_type": "developer_ecc_review"},
+            headers=self.headers(),
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["provider"], "ASI:One")
+        self.assertEqual(response.json()["model"], "asi1")
+        sent = mock_post.call_args.kwargs["json"]
+        self.assertEqual(sent["response_format"], {"type": "json_object"})
+        prompt = sent["messages"][0]["content"].lower()
+        self.assertIn("independent", prompt)
+        self.assertIn("blocking_findings", prompt)
+        self.assertIn("not permission to execute", prompt)
+
     def test_unknown_task_and_invalid_payload_are_rejected_before_agent_query(self):
         unknown = self.client.post(
             "/api/tasks/not-a-task", json={}, headers=self.headers()
