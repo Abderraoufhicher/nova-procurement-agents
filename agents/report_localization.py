@@ -120,3 +120,41 @@ def localize_task_result(task: str, data: dict, result: dict, language: str) -> 
     elif task == "forecast":
         out["explanation"] = t["forecast"]
     return out
+
+
+
+def localize_rfq_team_result(result: dict, language: str) -> dict:
+    """Localize the Procurement Manager's six-role RFQ status report."""
+    lang = language if language in LABELS else "en"
+    detail = {
+        "ar": {
+            "procurement_manager": "ينسق طلب عروض الأسعار ويوزع المهام حسب مرحلة العمل.",
+            "quotation_analysis": "يبدأ عند تسجيل عروض الموردين.",
+            "negotiation": "يعد توصيات التفاوض بعد تحليل العروض؛ دون أي التزام على المورد.",
+            "purchase_orders": "يعد مسودة بعد اعتماد ترسية المورد من شخص مخوّل.",
+            "supplier_follow_up": "يبدأ بعد إصدار أمر شراء معتمد.",
+            "inventory_demand_forecasting": "يحتاج إلى بيانات المخزون وسجل الاستهلاك لإعداد التوقعات.",
+        },
+        "fr": {
+            "procurement_manager": "Coordonne la demande de prix et répartit les tâches selon l'étape du processus.",
+            "quotation_analysis": "Démarre lorsque les offres des fournisseurs sont enregistrées.",
+            "negotiation": "Prépare des recommandations après l'analyse des offres, sans engagement fournisseur.",
+            "purchase_orders": "Prépare un projet après validation humaine de l'attribution.",
+            "supplier_follow_up": "Démarre après l'émission d'un bon de commande approuvé.",
+            "inventory_demand_forecasting": "Nécessite les données de stock et l'historique de consommation.",
+        },
+        "en": {
+            "procurement_manager": "Coordinates the RFQ and assigns work at each workflow stage.",
+            "quotation_analysis": "Starts when supplier quotations are recorded.",
+            "negotiation": "Prepares recommendations after quotation analysis; no supplier commitment.",
+            "purchase_orders": "Prepares a draft only after a human approves the supplier award.",
+            "supplier_follow_up": "Starts after an approved purchase order is issued.",
+            "inventory_demand_forecasting": "Requires stock and consumption history before forecasting.",
+        },
+    }[lang]
+    localized = dict(result)
+    localized["agents"] = [
+        {**agent, "detail": detail.get(agent.get("agent_key"), agent.get("detail", ""))}
+        for agent in result.get("agents", [])
+    ]
+    return localized

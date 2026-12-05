@@ -387,6 +387,9 @@ async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) 
         raise HTTPException(status_code=413, detail="Request body too large.")
     try:
         data = json.loads(raw)
+        language = str(data.get("language", "en")).strip().lower()
+        if language not in ("ar", "fr", "en"):
+            language = "en"
         message = RFQTeamStartRequest.model_validate(data)
         if not message.rfq_id.strip() or not message.request_number.strip() or not message.items:
             raise ValueError("rfq_id, request_number and at least one item are required")
@@ -411,6 +414,8 @@ async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) 
     if isinstance(envelope, Envelope):
         try:
             result = json.loads(envelope.decode_payload())
+            from agents.report_localization import localize_rfq_team_result
+            result = localize_rfq_team_result(result, language)
             record_api_event(task="rfq_team_start", request_id=message.rfq_id, client_ip=request.client.host if request.client else "unknown", outcome="completed", http_status=200, elapsed_ms=int((time.monotonic() - started) * 1000))
             if message.company_id and message.purchase_request_id:
                 published = await publish_agent_event(
