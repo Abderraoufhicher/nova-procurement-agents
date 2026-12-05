@@ -87,7 +87,8 @@ def _asi1_post(*, payload: dict[str, Any], timeout: tuple[int, int]):
             json=payload,
             timeout=timeout,
         )
-        if response.status_code >= 400:
+        status_code = getattr(response, "status_code", None)
+        if isinstance(status_code, int) and status_code >= 400:
             # Log provider diagnostics only; never log credentials, prompts or response bodies.
             try:
                 error_data = response.json().get("error", {})
@@ -97,13 +98,13 @@ def _asi1_post(*, payload: dict[str, Any], timeout: tuple[int, int]):
                 error_data = {}
             logger.warning(
                 "ASI:One provider response rejected: status=%s key_slot=%s error_type=%s error_code=%s request_id=%s",
-                response.status_code,
+                status_code,
                 key_index,
                 str(error_data.get("type") or "")[:80],
                 str(error_data.get("code") or "")[:80],
                 str(response.headers.get("x-request-id") or response.headers.get("request-id") or "")[:120],
             )
-        if response.status_code not in (401, 403):
+        if status_code not in (401, 403):
             return response
     return response
 
