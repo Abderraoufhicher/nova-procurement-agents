@@ -56,6 +56,11 @@ def _platform_auth_headers() -> dict[str, str] | None:
     return None
 
 API_TOKEN = os.getenv("NOVA_BRIDGE_API_TOKEN", "").strip()
+
+
+def _asi1_api_key() -> str:
+    """Resolve the supported ASI:One credential names consistently."""
+    return os.getenv("ASI_ONE_API_KEY", "").strip() or os.getenv("ASI1_API_KEY", "").strip()
 QUERY_TIMEOUT = int(os.getenv("NOVA_BRIDGE_QUERY_TIMEOUT", "75"))
 MAX_BODY_BYTES = 32_768
 MAX_UPLOAD_REQUEST_BYTES = MAX_INVOICE_BYTES + 256_000
@@ -487,7 +492,7 @@ COMMAND_TASK_EVENTS = {
 
 
 def _asi1_plan(command: str, agent_key: str, instructions: str, language: str) -> dict[str, Any]:
-    api_key = os.getenv("ASI_ONE_API_KEY", "").strip()
+    api_key = _asi1_api_key()
     if not api_key:
         raise HTTPException(status_code=503, detail="ASI:One is not configured. Set ASI_ONE_API_KEY on the NOVA agent service.")
     allowed = sorted(COMMAND_AGENT_TASKS[agent_key])
@@ -555,7 +560,7 @@ def _asi1_plan(command: str, agent_key: str, instructions: str, language: str) -
 
 def _asi1_summarize_results(command: str, stages: list[dict[str, Any]], language: str) -> str:
     """Have the Procurement Manager consolidate specialist outputs without adding facts."""
-    api_key = os.getenv("ASI_ONE_API_KEY", "").strip()
+    api_key = _asi1_api_key()
     if not api_key:
         return ""
     language_name = {"ar": "Arabic", "fr": "French", "en": "English"}.get(language, "English")
@@ -842,7 +847,7 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
         if isinstance(content, str) and content.strip():
             clean_history.append({"role": item["role"], "content": content[:3000]})
 
-    api_key = os.getenv("ASI_ONE_API_KEY", "").strip() or os.getenv("ASI1_API_KEY", "").strip()
+    api_key = _asi1_api_key()
     if not api_key:
         raise HTTPException(status_code=503, detail="The configured language model is unavailable.")
     language_name = COPILOT_LANGUAGE_NAMES[language]
