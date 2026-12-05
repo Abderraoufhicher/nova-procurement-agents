@@ -99,6 +99,10 @@ class ApiBridgeTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200, response.text)
         self.assertTrue(response.json()["read_only"])
+        self.assertEqual(response.json()["provider"], "ASI:One")
+        self.assertEqual(response.json()["model"], "asi1")
+        self.assertEqual(response.json()["status"], "completed")
+        self.assertTrue(response.json()["request_id"])
         self.assertIn("Evidence-led plan", response.json()["answer"])
         sent = mock_post.call_args.kwargs["json"]
         self.assertEqual(sent["model"], "asi1")
