@@ -460,8 +460,11 @@ async def submit_task(
         if not company_id:
             raise ValueError("company_id is required for platform event tracking")
         await asyncio.to_thread(_require_platform_company, company_id)
-        # Platform metadata is deliberately kept out of the uAgents protocol model.
-        agent_payload = {key: value for key, value in payload.items() if key not in ("company_id", "rfq_id")}
+        language = str(payload.get("language", "en")).strip().lower()
+        if language not in ("ar", "fr", "en"):
+            language = "en"
+        # Platform metadata and display language stay outside the typed uAgents protocol.
+        agent_payload = {key: value for key, value in payload.items() if key not in ("company_id", "rfq_id", "language")}
         message = model_type.model_validate(agent_payload)
         if not str(getattr(message, "request_id", "")).strip():
             raise ValueError("request_id is required")
@@ -492,6 +495,8 @@ async def submit_task(
         from agents.local_specialists import run_local_specialist
         specialist_response = await asyncio.to_thread(run_local_specialist, message)
         result = specialist_response.model_dump()
+        from agents.report_localization import localize_task_result
+        result = localize_task_result(task, agent_payload, result, language)
         audit("completed", 200)
 
         event_map = {
