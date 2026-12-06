@@ -319,6 +319,26 @@ def _get_platform_companies() -> list[dict[str, Any]]:
     ]
 
 
+@app.on_event("startup")
+async def verify_central_agent_service_connection() -> None:
+    """Probe the private platform route once without logging tenant names or secrets."""
+    try:
+        companies = await asyncio.to_thread(_get_platform_companies)
+        logger.info(
+            "NOVA central agent-service connectivity verified; active_company_count=%s",
+            len(companies),
+        )
+    except HTTPException as exc:
+        logger.error(
+            "NOVA central agent-service connectivity failed; http_status=%s",
+            exc.status_code,
+        )
+    except Exception:
+        logger.error("NOVA central agent-service connectivity failed; unexpected_error=true")
+
+
+
+
 def _get_historical_prices(company_id: str, message: NegotiationPlanRequest) -> list[dict[str, Any]]:
     """Fetch price history from NOVA itself; never trust caller-supplied benchmarks."""
     auth_headers = _platform_auth_headers()
