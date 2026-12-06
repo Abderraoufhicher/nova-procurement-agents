@@ -2,6 +2,7 @@
 import math
 import os
 from uagents import Agent, Context
+from agents.network_config import AGENT_NETWORK
 from agents.procurement_protocol import (
     InventoryUpdateRequest, InventoryUpdateResponse,
     DemandForecastRequest, DemandForecastResponse,
@@ -16,6 +17,7 @@ inventory_demand_agent = Agent(
     seed=SEED,
     port=int(os.getenv("NOVA_INVENTORY_DEMAND_PORT", "8009")),
     mailbox=True,
+    network=AGENT_NETWORK,
 )
 
 

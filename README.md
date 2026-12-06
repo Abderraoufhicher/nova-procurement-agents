@@ -151,3 +151,12 @@ The agent bridge and the NOVA Platform use two different credentials:
 - `NOVA_API_TOKEN`: short-lived JWT access token issued by NOVA Platform for a user with an active procurement company membership. Store it only as a Codespaces secret or private server environment variable; refresh it after expiry. Never paste it into the browser workspace or commit it.
 
 The `/api/platform/companies` route and all task routes require the bridge bearer token. The platform JWT is used only by the bridge server for platform-to-platform calls.
+
+
+## uAgents network selection
+
+- All six active agents read one shared `NOVA_AGENT_NETWORK` setting through `agents/network_config.py`.
+- The default is `testnet`, avoiding an unintended attempt to fund Mainnet Almanac registration during development.
+- Allowed values are `testnet` and `mainnet`; invalid values stop agent initialization rather than silently selecting a network.
+- Set `NOVA_AGENT_NETWORK=mainnet` only when the organization intentionally chooses Mainnet and has arranged any required Almanac registration funding.
+- Changing the setting does not change agent seeds or derived addresses. Verify mailbox/Agentverse connectivity and cross-agent messaging after switching networks; Mainnet and Testnet registrations are not interchangeable.

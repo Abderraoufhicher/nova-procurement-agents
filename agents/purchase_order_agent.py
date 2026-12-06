@@ -3,6 +3,7 @@ import os
 from datetime import date, datetime, timezone
 
 from uagents import Agent, Context
+from agents.network_config import AGENT_NETWORK
 
 from agents.procurement_protocol import (
     PurchaseOrderDraftRequest,
@@ -20,6 +21,7 @@ purchase_order_agent = Agent(
     seed=AGENT_SEED,
     port=int(os.getenv("NOVA_PURCHASE_ORDER_PORT", "8007")),
     mailbox=True,
+    network=AGENT_NETWORK,
 )
 
 

@@ -2,6 +2,7 @@ import os
 from datetime import date, datetime, timezone
 
 from uagents import Agent, Context
+from agents.network_config import AGENT_NETWORK
 
 from agents.procurement_protocol import (
     FollowUpUpdateRequest,
@@ -29,6 +30,7 @@ follow_up_agent = Agent(
     seed=AGENT_SEED,
     port=int(os.getenv("NOVA_FOLLOW_UP_PORT", "8008")),
     mailbox=True,
+    network=AGENT_NETWORK,
 )
 
 

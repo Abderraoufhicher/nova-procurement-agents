@@ -122,3 +122,8 @@ The Purchase Order workflow creates drafts only. The Manager forcibly sets `appr
 GitHub Actions compiles the Python sources and runs unit tests. These checks do not prove that Agentverse mailbox registration, network reachability, all agent processes, or the live search provider work in the user's Codespace. Run the smoke-test client after setting its own seed and connecting it to Agentverse.
 
 The current repository is not production-ready: durable cloud storage/backups, malware scanning, tax jurisdiction configuration, direct PO/GRN synchronization, formal multi-person approval and live end-to-end deployment checks remain to be completed.
+
+
+## uAgents network and Almanac registration
+
+All six NOVA agents use the shared `NOVA_AGENT_NETWORK` setting. It defaults to `testnet` and is validated at startup; only `testnet` and `mainnet` are accepted. Keep the setting identical for the entire team. Testnet is intended for development and avoids funding a Mainnet Almanac registration. Do not switch an existing production team to a different network without planning the corresponding Agentverse mailbox/address configuration and end-to-end messaging checks. Mainnet should be selected only after an explicit operational decision and confirmation of any required registration funding.

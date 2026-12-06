@@ -2,6 +2,7 @@ import os
 from datetime import datetime, timezone
 
 from uagents import Agent, Context
+from agents.network_config import AGENT_NETWORK
 
 from agents.procurement_protocol import (
     QuotationAnalysisRequest,
@@ -26,6 +27,7 @@ quotation_analysis = Agent(
     seed=AGENT_SEED,
     port=int(os.getenv("NOVA_QUOTATION_ANALYSIS_PORT", "8004")),
     mailbox=True,
+    network=AGENT_NETWORK,
 )
 
 
