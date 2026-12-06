@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from uagents import Agent, Context, Protocol
+from agents.network_config import AGENT_NETWORK
 from uagents_core.contrib.protocols.chat import (
     ChatAcknowledgement,
     ChatMessage,
@@ -51,6 +52,7 @@ procurement_manager = Agent(
     seed=MANAGER_SEED,
     port=int(os.getenv("NOVA_MANAGER_PORT", "8001")),
     mailbox=True,
+    network=AGENT_NETWORK,
     publish_agent_details=True,
 )
 
