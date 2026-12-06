@@ -283,7 +283,7 @@ def _get_platform_companies() -> list[dict[str, Any]]:
         raise HTTPException(status_code=503, detail="NOVA Platform URL or supported service credential is not configured.")
     try:
         response = requests.get(
-            NOVA_API_URL + "/procurement/companies",
+            NOVA_API_URL + "/agent-service/companies",
             headers=auth_headers,
             timeout=(5, 15),
         )
@@ -292,9 +292,9 @@ def _get_platform_companies() -> list[dict[str, Any]]:
     except requests.HTTPError as exc:
         status_code = getattr(exc.response, "status_code", None)
         if status_code == 401:
-            raise HTTPException(status_code=503, detail="NOVA_API_TOKEN is expired or rejected; refresh the platform JWT.") from exc
+            raise HTTPException(status_code=503, detail="NOVA_API_TOKEN is expired or rejected; refresh the central agent-service API key.") from exc
         if status_code == 403:
-            raise HTTPException(status_code=403, detail="The platform JWT has no permission to list procurement companies.") from exc
+            raise HTTPException(status_code=403, detail="The central agent-service identity is not authorized to list active companies.") from exc
         raise HTTPException(status_code=502, detail="NOVA Platform company lookup failed.") from exc
     except (requests.RequestException, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Could not reach NOVA Platform company lookup.") from exc
@@ -319,7 +319,7 @@ def _get_historical_prices(company_id: str, message: NegotiationPlanRequest) -> 
         raise HTTPException(status_code=503, detail="NOVA historical-price source is not configured.")
     try:
         response = requests.get(
-            NOVA_API_URL + "/procurement/companies/{}/historical-prices".format(company_id),
+            NOVA_API_URL + "/agent-service/companies/{}/historical-prices".format(company_id),
             params={
                 "material": message.material or None,
                 "specification": message.specification or None,
@@ -338,7 +338,7 @@ def _get_historical_prices(company_id: str, message: NegotiationPlanRequest) -> 
     except requests.HTTPError as exc:
         status = getattr(exc.response, "status_code", None)
         if status in (401, 403):
-            raise HTTPException(status_code=503, detail="NOVA API credentials cannot read company price history.") from exc
+            raise HTTPException(status_code=503, detail="The central agent-service credential cannot read company price history.") from exc
         raise HTTPException(status_code=502, detail="NOVA historical-price lookup failed.") from exc
     except (requests.RequestException, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Could not retrieve historical prices from NOVA.") from exc
@@ -349,7 +349,7 @@ def _require_platform_company(company_id: str) -> None:
         raise HTTPException(status_code=422, detail="Select a NOVA procurement company.")
     companies = _get_platform_companies()
     if company_id not in {company["id"] for company in companies}:
-        raise HTTPException(status_code=403, detail="The selected company is not accessible to the configured NOVA_API_TOKEN user.")
+        raise HTTPException(status_code=403, detail="The selected company is not available through the central agent-service API.")
 
 
 def _post_platform_event(event: dict[str, Any]) -> bool:
@@ -359,7 +359,7 @@ def _post_platform_event(event: dict[str, Any]) -> bool:
         return False
     try:
         response = requests.post(
-            NOVA_API_URL + "/agents/events",
+            NOVA_API_URL + "/agent-service/events",
             json=event,
             headers=auth_headers,
             timeout=(5, 15),
