@@ -294,7 +294,7 @@ def _get_platform_companies() -> list[dict[str, Any]]:
         if status_code == 401:
             raise HTTPException(status_code=503, detail="NOVA_API_TOKEN is expired or rejected; refresh the central agent-service API key.") from exc
         if status_code == 403:
-            raise HTTPException(status_code=403, detail="The platform JWT has no permission to list procurement companies.") from exc
+            raise HTTPException(status_code=403, detail="The central agent-service identity is not authorized to list active companies.") from exc
         raise HTTPException(status_code=502, detail="NOVA Platform company lookup failed.") from exc
     except (requests.RequestException, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Could not reach NOVA Platform company lookup.") from exc
