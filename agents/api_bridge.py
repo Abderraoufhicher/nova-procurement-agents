@@ -283,7 +283,7 @@ def _get_platform_companies() -> list[dict[str, Any]]:
         raise HTTPException(status_code=503, detail="NOVA Platform URL or supported service credential is not configured.")
     try:
         response = requests.get(
-            NOVA_API_URL + "/procurement/companies",
+            NOVA_API_URL + "/agent-service/companies",
             headers=auth_headers,
             timeout=(5, 15),
         )
@@ -319,7 +319,7 @@ def _get_historical_prices(company_id: str, message: NegotiationPlanRequest) -> 
         raise HTTPException(status_code=503, detail="NOVA historical-price source is not configured.")
     try:
         response = requests.get(
-            NOVA_API_URL + "/procurement/companies/{}/historical-prices".format(company_id),
+            NOVA_API_URL + "/agent-service/companies/{}/historical-prices".format(company_id),
             params={
                 "material": message.material or None,
                 "specification": message.specification or None,
@@ -359,7 +359,7 @@ def _post_platform_event(event: dict[str, Any]) -> bool:
         return False
     try:
         response = requests.post(
-            NOVA_API_URL + "/agents/events",
+            NOVA_API_URL + "/agent-service/events",
             json=event,
             headers=auth_headers,
             timeout=(5, 15),
