@@ -47,7 +47,14 @@ NOVA_API_URL = os.getenv("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").s
 NOVA_API_TOKEN = os.getenv("NOVA_API_TOKEN", "").strip()
 
 def _platform_auth_headers() -> dict[str, str] | None:
-    """Support long-lived NOVA service API keys and legacy JWTs."""
+    """Authenticate server-to-server using the shared private bridge credential.
+
+    The platform validates this token only on its narrow agent-service routes.
+    Keep the service API key/JWT as a backward-compatible fallback.
+    """
+    bridge_token = os.getenv("NOVA_BRIDGE_API_TOKEN", "").strip()
+    if len(bridge_token) >= 32:
+        return {"X-NOVA-Agent-Bridge-Token": bridge_token}
     if not NOVA_API_TOKEN:
         return None
     if NOVA_API_TOKEN.startswith("nova_"):
