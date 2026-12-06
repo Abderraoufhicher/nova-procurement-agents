@@ -73,5 +73,33 @@ class AgentConfigurationTests(unittest.TestCase):
                 self.assertIn("mailbox=True", source)
 
 
+    def test_all_six_agents_use_the_same_validated_network_setting(self):
+        agent_files = [
+            "procurement_manager.py",
+            "quotation_analysis.py",
+            "negotiation_agent.py",
+            "purchase_order_agent.py",
+            "follow_up_agent.py",
+            "inventory_demand_agent.py",
+        ]
+        for filename in agent_files:
+            with self.subTest(filename=filename):
+                source = (ROOT / "agents" / filename).read_text()
+                self.assertIn("from agents.network_config import AGENT_NETWORK", source)
+                self.assertIn("network=AGENT_NETWORK", source)
+
+    def test_network_defaults_to_testnet_and_rejects_unknown_values(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "nova_network_config_test", ROOT / "agents" / "network_config.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.get_agent_network({}), "testnet")
+        self.assertEqual(module.get_agent_network({"NOVA_AGENT_NETWORK": " MAINNET "}), "mainnet")
+        with self.assertRaises(ValueError):
+            module.get_agent_network({"NOVA_AGENT_NETWORK": "devnet"})
+
+
 if __name__ == "__main__":
     unittest.main()
