@@ -1140,6 +1140,7 @@ async def assess_accounting_audit_findings(
         "ledger_auditor": os.getenv("NOVA_ACCOUNTING_LEDGER_AUDITOR_ADDRESS", "").strip(),
         "invoice_match_auditor": os.getenv("NOVA_ACCOUNTING_INVOICE_AUDITOR_ADDRESS", "").strip(),
         "bank_reconciliation_auditor": os.getenv("NOVA_ACCOUNTING_BANK_AUDITOR_ADDRESS", "").strip(),
+        "tax_auditor": os.getenv("NOVA_ACCOUNTING_TAX_AUDITOR_ADDRESS", "").strip(),
     }
 
     async def assess_one(agent_key: str, address: str) -> dict[str, Any]:
