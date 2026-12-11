@@ -89,9 +89,11 @@ def test_shared_asi_one_returns_four_safe_specialist_results_and_manager_summary
             {
                 "finding_id": item["finding_id"],
                 "agent_key": item["agent_key"],
+                "status": "review_ready",
                 "summary": "Evidence-based explanation",
                 "next_action": "Human reviewer checks the source.",
                 "confidence": 0.9,
+                "human_review_required": True,
             }
             for item in findings
         ],
@@ -151,9 +153,11 @@ def test_shared_asi_one_marks_missing_specialist_output_as_partial(monkeypatch):
         "assessments": [{
             "finding_id": "finding-ledger",
             "agent_key": "ledger_auditor",
+            "status": "review_ready",
             "summary": "Ledger explanation",
             "next_action": "Check journal",
             "confidence": 0.8,
+            "human_review_required": True,
         }],
         "management_summary": "One result is missing.",
     }
@@ -190,3 +194,45 @@ def test_shared_asi_one_rejects_unsupported_accounting_role(monkeypatch):
             "en",
         )
     assert exc.value.status_code == 422
+
+
+def test_shared_asi_one_does_not_mark_malformed_matching_output_review_ready(monkeypatch):
+    finding = {
+        "finding_id": "finding-ledger",
+        "agent_key": "ledger_auditor",
+        "rule_code": "TEST_LEDGER",
+        "description": "Verified test evidence",
+        "recommendation": "Review the journal.",
+    }
+    parsed = {
+        "assessments": [{
+            "finding_id": "finding-ledger",
+            "agent_key": "ledger_auditor",
+            # Matching identifiers without the required content/guardrails
+            # must remain partial so NOVA retries rather than suppressing it.
+            "summary": "",
+            "next_action": "",
+            "confidence": 0.9,
+            "human_review_required": False,
+        }],
+        "management_summary": "Incomplete output.",
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps(parsed)}}]}
+
+    monkeypatch.setattr(api_bridge, "_asi1_api_key", lambda: "test-only-key")
+    monkeypatch.setattr(api_bridge, "_asi1_post", lambda **kwargs: FakeResponse())
+
+    result = api_bridge._asi1_accounting_assess(
+        "company-test", "request-test", [finding], "en"
+    )
+
+    assert result["status"] == "partial"
+    assert result["assessments"][0]["status"] == "partial"
+    assert result["assessments"][0]["confidence"] == 0.0
+    assert result["assessments"][0]["human_review_required"] is True
