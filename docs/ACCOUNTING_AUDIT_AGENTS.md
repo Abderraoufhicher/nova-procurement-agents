@@ -42,3 +42,6 @@ The bridge service must also have the same `NOVA_ACCOUNTING_AUDIT_SHARED_TOKEN`,
 The bridge verifies the caller, verifies that the NOVA service JWT can access the company, and signs each uAgent message with HMAC-SHA256. The shared secret is never sent inside the message. Each agent verifies the signature before requesting ASI:One. The bridge sends only compact finding evidence; raw invoice files, bank account numbers and full ledger details are not sent to ASI:One.
 
 The existing procurement agent runner and six procurement identities are unchanged. Do not reuse their seeds for accounting agents.
+
+
+For the bridge-to-NOVA platform lookup, set `NOVA_AGENT_BRIDGE_TOKEN` on the NOVA API to the same private value as `NOVA_BRIDGE_API_TOKEN` on the bridge. The NOVA API's `NOVA_ACCOUNTING_AUDIT_BRIDGE_TOKEN` must also match the bridge's `NOVA_BRIDGE_API_TOKEN` so NOVA can call the authenticated accounting assessment endpoint.
