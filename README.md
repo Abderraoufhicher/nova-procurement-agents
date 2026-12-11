@@ -22,7 +22,7 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 | Inventory & Demand Forecasting | One combined uAgent for stock thresholds, replenishment and lead-time demand forecasts |
 | RFQ team start API | Authenticated bridge endpoint that starts the six-agent lifecycle using NOVA RFQ/request IDs |
 | Legacy supplier discovery and RFQ drafting | Excluded from the active roster and removed from public bridge task routes |
-| Accounts & Finance workspace | Existing separate invoice intake, matching and approval workspace; not an AI-agent role |
+| Accounts & Finance workspace | Existing invoice intake, matching and approval workspace; verified accounting findings are explained by the shared ASI:One agent through the authenticated bridge |
 | API bridge | Bearer authentication, constant-time token comparison, request limits, rate limiting, bounded manager timeout and JWT-authenticated event publishing to NOVA Platform |
 | Audit log | SQLite metadata-only API trail |
 | Configuration checker | Validates six unique agent seeds, six registered addresses, bridge token, platform HTTPS URL and JWT format without printing secrets |
