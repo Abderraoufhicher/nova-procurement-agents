@@ -40,6 +40,13 @@ ROLE_CONFIG = {
         "default_port": "8013",
         "scope": "bank statement arithmetic and unmatched bank transactions",
     },
+    "tax_auditor": {
+        "name": "nova_accounting_tax_auditor",
+        "seed_env": "NOVA_ACCOUNTING_TAX_AUDITOR_SEED",
+        "port_env": "NOVA_ACCOUNTING_TAX_AUDITOR_PORT",
+        "default_port": "8014",
+        "scope": "supplier invoice tax totals, tax snapshots and configured tax-rule consistency",
+    },
 }
 
 AGENT_KEY = os.getenv("NOVA_ACCOUNTING_AUDIT_AGENT_KEY", "").strip()
