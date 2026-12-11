@@ -45,6 +45,16 @@ services:
         sync: false
       - key: NOVA_INVENTORY_DEMAND_AGENT_ADDRESS
         sync: false
+      - key: NOVA_ACCOUNTING_LEDGER_AUDITOR_ADDRESS
+        sync: false
+      - key: NOVA_ACCOUNTING_INVOICE_AUDITOR_ADDRESS
+        sync: false
+      - key: NOVA_ACCOUNTING_BANK_AUDITOR_ADDRESS
+        sync: false
+      - key: NOVA_ACCOUNTING_TAX_AUDITOR_ADDRESS
+        sync: false
+      - key: NOVA_ACCOUNTING_AUDIT_SHARED_TOKEN
+        sync: false
 
   # Long-lived uAgents processes (mailbox mode); one worker hosting the whole team.
   - type: worker
@@ -105,4 +115,30 @@ services:
       - key: NOVA_INVENTORY_DEMAND_PORT
         value: "8009"
       - key: NOVA_SMOKE_TEST_SEED
+        sync: false
+
+  # Separate four-agent accounting audit team; the procurement worker above is unchanged.
+  - type: worker
+    name: nova-accounting-audit-agents
+    runtime: python
+    plan: starter
+    rootDir: .
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/run_accounting_audit_team.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: NOVA_AGENT_NETWORK
+        value: testnet
+      - key: NOVA_ACCOUNTING_LEDGER_AUDITOR_SEED
+        sync: false
+      - key: NOVA_ACCOUNTING_INVOICE_AUDITOR_SEED
+        sync: false
+      - key: NOVA_ACCOUNTING_BANK_AUDITOR_SEED
+        sync: false
+      - key: NOVA_ACCOUNTING_TAX_AUDITOR_SEED
+        sync: false
+      - key: NOVA_ACCOUNTING_AUDIT_SHARED_TOKEN
+        sync: false
+      - key: ASI_ONE_API_KEY
         sync: false
