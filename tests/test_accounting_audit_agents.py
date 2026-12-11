@@ -39,7 +39,7 @@ def test_accounting_assessments_preserve_human_review_and_no_write_actions():
     source = _source("agents/api_bridge.py")
     helper = source[source.index("def _asi1_accounting_assess"):source.index('@app.post("/api/accounting/audit")')]
     assert "human_review_required" in helper
-    assert "must not post/reverse journals" in helper
+    assert "Do not post/reverse journals" in helper
     assert "finding_id" in helper
     assert "agent_key" in helper
 
