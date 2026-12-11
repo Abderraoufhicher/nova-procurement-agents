@@ -569,6 +569,110 @@ async def explain_accounting_findings(request: Request, _token: str = Depends(au
     }
 
 
+@app.post("/api/accounting/audit/assess")
+async def assess_accounting_findings(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
+    """Return grouped Fetch.ai specialist reports for NOVA's persisted report API."""
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large.")
+    try:
+        payload = json.loads(raw)
+        company_id = str(payload.get("company_id", "")).strip()
+        request_id = str(payload.get("request_id", "")).strip()
+        findings = payload.get("findings", [])
+        language = str(payload.get("language", "en")).strip().lower()
+        if language not in ("ar", "fr", "en"):
+            language = "en"
+        if not company_id or not request_id or not isinstance(findings, list) or len(findings) > 30:
+            raise ValueError("company_id, request_id and up to 30 findings are required")
+        if not ACCOUNTING_AUDIT_MANAGER_ADDRESS or len(ACCOUNTING_AGENT_SHARED_TOKEN) < 32:
+            raise HTTPException(status_code=503, detail="Accounting Fetch.ai agents are not configured.")
+        await asyncio.to_thread(_require_platform_company, company_id)
+        allowed_agents = {"ledger_auditor", "invoice_match_auditor", "bank_reconciliation_auditor"}
+        tasks = []
+        for item in findings:
+            if not isinstance(item, dict) or str(item.get("agent_key", "")) not in allowed_agents:
+                raise ValueError("Unsupported accounting specialist assignment")
+            finding_id = str(item.get("finding_id") or item.get("id") or "").strip()
+            task = AccountingAuditTask(
+                request_id=request_id + ":" + finding_id,
+                company_id=company_id,
+                finding_id=finding_id,
+                agent_key=str(item["agent_key"]),
+                rule_code=str(item.get("rule_code", "")),
+                severity=str(item.get("severity", "")),
+                title=str(item.get("title", "")),
+                description=str(item.get("description", "")),
+                recommendation=str(item.get("recommendation", "")),
+                source_type=str(item.get("source_type", "")),
+                source_id=str(item.get("source_id", "")),
+                details_json="{}",
+                bridge_token=ACCOUNTING_AGENT_SHARED_TOKEN,
+            )
+            if not task.finding_id or not task.rule_code or not task.description:
+                raise ValueError("Finding evidence fields are incomplete")
+            tasks.append(task)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Invalid accounting audit assessment payload.") from exc
+
+    async def assess_one(task):
+        try:
+            envelope = await send_sync_message(
+                destination=ACCOUNTING_AUDIT_MANAGER_ADDRESS,
+                message=task,
+                sender=generate_user_address(),
+                timeout=min(QUERY_TIMEOUT, 25),
+            )
+            if isinstance(envelope, Envelope):
+                return json.loads(envelope.decode_payload())
+            status = "timeout" if envelope is None else "delivery_failed"
+        except Exception:
+            logger.exception("Fetch.ai accounting specialist failed for finding %s", task.finding_id)
+            status = "unavailable"
+        return {
+            "request_id": task.request_id, "finding_id": task.finding_id,
+            "agent_key": task.agent_key, "status": status,
+            "summary": "The specialist could not complete this assessment.",
+            "next_action": task.recommendation, "human_review_required": True,
+        }
+
+    results = await asyncio.gather(*(assess_one(task) for task in tasks))
+    grouped = {}
+    for item in results:
+        grouped.setdefault(item.get("agent_key", "unknown"), []).append(item)
+
+    reports = []
+    for agent_key, items in grouped.items():
+        stages = [{
+            "finding_id": item.get("finding_id", ""),
+            "status": item.get("status", ""),
+            "summary": item.get("summary", ""),
+            "next_action": item.get("next_action", ""),
+            "human_review_required": True,
+        } for item in items]
+        summary = await asyncio.to_thread(
+            _asi1_summarize_results,
+            "Summarize verified accounting findings for " + agent_key + ". Do not invent facts or recommend automatic postings.",
+            stages,
+            language,
+        )
+        reports.append({
+            "agent_key": agent_key,
+            "status": "completed" if all(item.get("status") == "review_ready" for item in items) else "partial",
+            "summary": summary or "Specialist findings are ready for human review.",
+            "assessment_json": json.dumps(stages, ensure_ascii=False),
+            "caveats_json": json.dumps(["Verify supporting source records.", "All corrections and approvals remain with authorized NOVA staff."], ensure_ascii=False),
+        })
+    return {
+        "request_id": request_id,
+        "status": "completed" if reports and all(item["status"] == "completed" for item in reports) else "partial",
+        "assessments": reports,
+        "human_review_required": True,
+    }
+
+
 @app.post("/api/rfq-team/start")
 async def start_rfq_team(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
     raw = await request.body()
