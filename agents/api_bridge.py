@@ -42,7 +42,7 @@ from agents.procurement_protocol import (
     RFQTeamStartRequest,
 )
 
-MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
+MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()\nACCOUNTING_AUDIT_MANAGER_ADDRESS = os.getenv("NOVA_ACCOUNTING_AUDIT_MANAGER_ADDRESS", "").strip()\nACCOUNTING_AGENT_SHARED_TOKEN = os.getenv("NOVA_ACCOUNTING_AGENT_SHARED_TOKEN", "").strip()
 NOVA_API_URL = os.getenv("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").strip().rstrip("/")
 NOVA_API_TOKEN = os.getenv("NOVA_API_TOKEN", "").strip()
 
@@ -459,6 +459,111 @@ async def authenticate(
 async def list_platform_companies(_token: str = Depends(authenticate)) -> list[dict[str, Any]]:
     """Expose the JWT user's company list without exposing the JWT to the browser."""
     return await asyncio.to_thread(_get_platform_companies)
+
+
+@app.post("/api/accounting/audit")
+async def explain_accounting_findings(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
+    """Route verified NOVA findings to Fetch.ai specialists and summarize with ASI:One."""
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large.")
+    try:
+        payload = json.loads(raw)
+        company_id = str(payload.get("company_id", "")).strip()
+        findings = payload.get("findings", [])
+        language = str(payload.get("language", "en")).strip().lower()
+        if language not in ("ar", "fr", "en"):
+            language = "en"
+        if not company_id or not isinstance(findings, list) or len(findings) > 50:
+            raise ValueError("company_id and up to 50 findings are required")
+        if not ACCOUNTING_AUDIT_MANAGER_ADDRESS or len(ACCOUNTING_AGENT_SHARED_TOKEN) < 32:
+            raise HTTPException(status_code=503, detail="Accounting Fetch.ai agents are not configured.")
+        await asyncio.to_thread(_require_platform_company, company_id)
+        allowed_agents = {"ledger_auditor", "invoice_match_auditor", "bank_reconciliation_auditor"}
+        tasks = []
+        for item in findings:
+            if not isinstance(item, dict) or str(item.get("agent_key", "")) not in allowed_agents:
+                raise ValueError("Unsupported accounting specialist assignment")
+            task = AccountingAuditTask(
+                request_id=str(item.get("request_id") or uuid.uuid4().hex),
+                company_id=company_id,
+                finding_id=str(item.get("finding_id", "")),
+                agent_key=str(item["agent_key"]),
+                rule_code=str(item.get("rule_code", "")),
+                severity=str(item.get("severity", "")),
+                title=str(item.get("title", "")),
+                description=str(item.get("description", "")),
+                recommendation=str(item.get("recommendation", "")),
+                source_type=str(item.get("source_type", "")),
+                source_id=str(item.get("source_id", "")),
+                details_json="{}",
+                bridge_token=ACCOUNTING_AGENT_SHARED_TOKEN,
+            )
+            if not task.finding_id or not task.rule_code or not task.description:
+                raise ValueError("Finding evidence fields are incomplete")
+            tasks.append(task)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Invalid accounting audit payload.") from exc
+
+    assessments = []
+    for task in tasks:
+        try:
+            envelope = await send_sync_message(
+                destination=ACCOUNTING_AUDIT_MANAGER_ADDRESS,
+                message=task,
+                sender=generate_user_address(),
+                timeout=min(QUERY_TIMEOUT, 25),
+            )
+            if isinstance(envelope, Envelope):
+                data = json.loads(envelope.decode_payload())
+                assessments.append(data)
+            elif envelope is None:
+                assessments.append({
+                    "request_id": task.request_id, "finding_id": task.finding_id,
+                    "agent_key": task.agent_key, "status": "timeout",
+                    "summary": "The Fetch.ai specialist did not respond before timeout.",
+                    "next_action": task.recommendation, "human_review_required": True,
+                })
+            else:
+                assessments.append({
+                    "request_id": task.request_id, "finding_id": task.finding_id,
+                    "agent_key": task.agent_key, "status": "delivery_failed",
+                    "summary": "The Fetch.ai specialist could not be reached.",
+                    "next_action": task.recommendation, "human_review_required": True,
+                })
+        except Exception:
+            logger.exception("Fetch.ai accounting specialist request failed for finding %s", task.finding_id)
+            assessments.append({
+                "request_id": task.request_id, "finding_id": task.finding_id,
+                "agent_key": task.agent_key, "status": "unavailable",
+                "summary": "The Fetch.ai specialist is temporarily unavailable.",
+                "next_action": task.recommendation, "human_review_required": True,
+            })
+
+    stages = [{
+        "agent": item.get("agent_key", ""),
+        "status": item.get("status", ""),
+        "finding_id": item.get("finding_id", ""),
+        "summary": item.get("summary", ""),
+        "next_action": item.get("next_action", ""),
+        "human_review_required": True,
+    } for item in assessments]
+    summary = await asyncio.to_thread(
+        _asi1_summarize_results,
+        "Explain these verified accounting audit findings. Preserve severity and human-review requirements.",
+        stages,
+        language,
+    )
+    return {
+        "status": "completed" if assessments and all(x.get("status") == "review_ready" for x in assessments) else "partial",
+        "company_id": company_id,
+        "assessments": assessments,
+        "management_summary": summary,
+        "summary_provider": "ASI:One" if summary else "Fetch.ai specialist reports",
+        "human_review_required": True,
+    }
 
 
 @app.post("/api/rfq-team/start")
