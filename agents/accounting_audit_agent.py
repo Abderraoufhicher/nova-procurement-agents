@@ -95,7 +95,7 @@ def _assess(message: AccountingAuditTask) -> AccountingAuditAssessment:
         "Do not claim a suspected issue is a proven fraud or legal violation. Explain each supplied finding in "
         + language + ". If evidence is insufficient, say so. You are read-only: never post, edit, approve, reverse, "
         "delete, or match any financial record. Return only JSON with keys summary, assessments, caveats. "
-        "assessments must contain only supplied finding IDs and a concise explanation/action for a human reviewer."
+        "each assessments item must contain finding_id copied exactly from a supplied finding, explanation, and action for a human reviewer. Do not omit finding_id and do not create new IDs."
     )
     try:
         response = requests.post(
