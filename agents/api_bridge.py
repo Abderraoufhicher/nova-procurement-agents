@@ -32,7 +32,6 @@ from uagents_core.identity import generate_user_address
 from agents.audit_log import record_api_event
 from agents import accounts, finance_integration
 from agents.accounts import (MAX_INVOICE_BYTES, get_invoice, invoice_path, list_invoices, save_invoice)
-from agents.accounting_audit_protocol import AccountingAuditTask
 from agents.procurement_protocol import (
     DemandForecastRequest,
     FollowUpUpdateRequest,
@@ -44,8 +43,6 @@ from agents.procurement_protocol import (
 )
 
 MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
-ACCOUNTING_AUDIT_MANAGER_ADDRESS = os.getenv("NOVA_ACCOUNTING_AUDIT_MANAGER_ADDRESS", "").strip()
-ACCOUNTING_AGENT_SHARED_TOKEN = os.getenv("NOVA_ACCOUNTING_AGENT_SHARED_TOKEN", "").strip()
 NOVA_API_URL = os.getenv("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").strip().rstrip("/")
 NOVA_API_TOKEN = os.getenv("NOVA_API_TOKEN", "").strip()
 
@@ -464,119 +461,155 @@ async def list_platform_companies(_token: str = Depends(authenticate)) -> list[d
     return await asyncio.to_thread(_get_platform_companies)
 
 
-@app.post("/api/accounting/audit")
-async def explain_accounting_findings(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
-    """Route verified NOVA findings to Fetch.ai specialists and summarize with ASI:One."""
-    raw = await request.body()
-    if len(raw) > MAX_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="Request body too large.")
-    try:
-        payload = json.loads(raw)
-        company_id = str(payload.get("company_id", "")).strip()
-        findings = payload.get("findings", [])
-        language = str(payload.get("language", "en")).strip().lower()
-        if language not in ("ar", "fr", "en"):
-            language = "en"
-        if not company_id or not isinstance(findings, list) or len(findings) > 50:
-            raise ValueError("company_id and up to 50 findings are required")
-        if not ACCOUNTING_AUDIT_MANAGER_ADDRESS or len(ACCOUNTING_AGENT_SHARED_TOKEN) < 32:
-            raise HTTPException(status_code=503, detail="Accounting Fetch.ai agents are not configured.")
-        await asyncio.to_thread(_require_platform_company, company_id)
-        allowed_agents = {"ledger_auditor", "invoice_match_auditor", "bank_reconciliation_auditor"}
-        tasks = []
-        for item in findings:
-            if not isinstance(item, dict) or str(item.get("agent_key", "")) not in allowed_agents:
-                raise ValueError("Unsupported accounting specialist assignment")
-            task = AccountingAuditTask(
-                request_id=str(item.get("request_id") or uuid.uuid4().hex),
-                company_id=company_id,
-                finding_id=str(item.get("finding_id", "")),
-                agent_key=str(item["agent_key"]),
-                rule_code=str(item.get("rule_code", "")),
-                severity=str(item.get("severity", "")),
-                title=str(item.get("title", "")),
-                description=str(item.get("description", "")),
-                recommendation=str(item.get("recommendation", "")),
-                source_type=str(item.get("source_type", "")),
-                source_id=str(item.get("source_id", "")),
-                details_json="{}",
-                bridge_token=ACCOUNTING_AGENT_SHARED_TOKEN,
-            )
-            if not task.finding_id or not task.rule_code or not task.description:
-                raise ValueError("Finding evidence fields are incomplete")
-            tasks.append(task)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail="Invalid accounting audit payload.") from exc
-
-    assessments = []
-    for task in tasks:
-        try:
-            envelope = await send_sync_message(
-                destination=ACCOUNTING_AUDIT_MANAGER_ADDRESS,
-                message=task,
-                sender=generate_user_address(),
-                timeout=min(QUERY_TIMEOUT, 25),
-            )
-            if isinstance(envelope, Envelope):
-                data = json.loads(envelope.decode_payload())
-                assessments.append(data)
-            elif envelope is None:
-                assessments.append({
-                    "request_id": task.request_id, "finding_id": task.finding_id,
-                    "agent_key": task.agent_key, "status": "timeout",
-                    "summary": "The Fetch.ai specialist did not respond before timeout.",
-                    "next_action": task.recommendation, "human_review_required": True,
-                })
-            else:
-                assessments.append({
-                    "request_id": task.request_id, "finding_id": task.finding_id,
-                    "agent_key": task.agent_key, "status": "delivery_failed",
-                    "summary": "The Fetch.ai specialist could not be reached.",
-                    "next_action": task.recommendation, "human_review_required": True,
-                })
-        except Exception:
-            logger.exception("Fetch.ai accounting specialist request failed for finding %s", task.finding_id)
-            assessments.append({
-                "request_id": task.request_id, "finding_id": task.finding_id,
-                "agent_key": task.agent_key, "status": "unavailable",
-                "summary": "The Fetch.ai specialist is temporarily unavailable.",
-                "next_action": task.recommendation, "human_review_required": True,
-            })
-
-    stages = [{
-        "agent": item.get("agent_key", ""),
-        "status": item.get("status", ""),
-        "finding_id": item.get("finding_id", ""),
-        "summary": item.get("summary", ""),
-        "next_action": item.get("next_action", ""),
-        "human_review_required": True,
-    } for item in assessments]
-    summary = await asyncio.to_thread(
-        _asi1_summarize_results,
-        "Explain these verified accounting audit findings. Preserve severity and human-review requirements.",
-        stages,
-        language,
+def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dict[str, Any]], language: str) -> dict[str, Any]:
+    """Use the existing shared ASI:One model for read-only accounting explanations."""
+    if not _asi1_api_key():
+        raise HTTPException(status_code=503, detail="ASI:One is not configured. Set ASI_ONE_API_KEY on the existing NOVA agent bridge.")
+    language_name = {"ar": "Arabic", "fr": "French", "en": "English"}.get(language, "English")
+    specialists = {
+        "ledger_auditor": "Ledger Auditor: explain journal balance, ledger integrity and fiscal-period findings.",
+        "invoice_match_auditor": "Invoice Match Auditor: explain supplier invoice arithmetic, tax totals and review-queue findings.",
+        "bank_reconciliation_auditor": "Bank Reconciliation Auditor: explain statement balance differences and unmatched bank transactions.",
+    }
+    bounded = []
+    for item in findings:
+        if not isinstance(item, dict):
+            raise HTTPException(status_code=422, detail="Each accounting finding must be an object.")
+        agent_key = str(item.get("agent_key", "")).strip()
+        if agent_key not in specialists:
+            raise HTTPException(status_code=422, detail="Unsupported accounting specialist assignment.")
+        finding_id = str(item.get("finding_id") or item.get("id") or "").strip()
+        rule_code = str(item.get("rule_code") or "").strip()
+        description = str(item.get("description") or "").strip()
+        if not finding_id or not rule_code or not description:
+            raise HTTPException(status_code=422, detail="Accounting finding evidence is incomplete.")
+        bounded.append({
+            "finding_id": finding_id,
+            "agent_key": agent_key,
+            "specialist_role": specialists[agent_key],
+            "rule_code": rule_code[:120],
+            "severity": str(item.get("severity") or "info")[:40],
+            "title": str(item.get("title") or "")[:300],
+            "description": description[:1600],
+            "recommendation": str(item.get("recommendation") or "")[:1200],
+            "source_type": str(item.get("source_type") or "")[:80],
+            "source_id": str(item.get("source_id") or "")[:120],
+        })
+    if not bounded:
+        return {"request_id": request_id, "status": "completed", "assessments": [], "management_summary": "", "human_review_required": True}
+    prompt = (
+        "You are the single shared NOVA ASI:One intelligence agent. You support two business domains: "
+        "procurement and accounting. This request is exclusively for the NOVA Accounts department. "
+        "Act as the listed virtual specialist roles, but do not claim they are separate network agents. "
+        "NOVA's deterministic accounting checks are the source of truth. Explain only the supplied findings; "
+        "never invent evidence, figures, dates, causes or accounting entries. Do not post/reverse journals, "
+        "approve invoices, reconcile transactions, change records, initiate payments or perform any write action. "
+        "All recommendations require an authorized human to verify source documents and make corrections in NOVA. "
+        "Return JSON with keys assessments (array) and management_summary. Each assessment must preserve finding_id "
+        "and agent_key and include status='review_ready', summary, next_action, confidence between 0 and 1, "
+        "human_review_required=true. Include one assessment for every input finding. "
+        "Write all explanations and summary in " + language_name + "."
     )
+    try:
+        response = _asi1_post(
+            payload={
+                "model": "asi1",
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": json.dumps({
+                        "company_id": company_id,
+                        "request_id": request_id,
+                        "verified_findings": bounded,
+                    }, ensure_ascii=False)},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.1,
+            },
+            timeout=(10, 75),
+        )
+        response.raise_for_status()
+        body = response.json()
+        content = body["choices"][0]["message"]["content"]
+        parsed = json.loads(content) if isinstance(content, str) else content
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("assessments"), list):
+            raise ValueError("ASI:One returned an invalid accounting assessment")
+    except requests.HTTPError as exc:
+        status = getattr(exc.response, "status_code", None)
+        if status in (401, 403):
+            raise HTTPException(status_code=503, detail="ASI:One rejected the configured API key.") from exc
+        raise HTTPException(status_code=502, detail="ASI:One accounting assessment failed.") from exc
+    except (requests.RequestException, ValueError, KeyError, TypeError, IndexError) as exc:
+        raise HTTPException(status_code=502, detail="Could not obtain a structured accounting assessment from ASI:One.") from exc
+
+    expected = {(item["finding_id"], item["agent_key"]) for item in bounded}
+    returned = {}
+    for item in parsed["assessments"]:
+        if not isinstance(item, dict):
+            continue
+        key = (str(item.get("finding_id", "")), str(item.get("agent_key", "")))
+        if key in expected and key not in returned:
+            returned[key] = item
+    assessments = []
+    for item in bounded:
+        result = returned.get((item["finding_id"], item["agent_key"]), {})
+        assessments.append({
+            "request_id": request_id + ":" + item["finding_id"],
+            "finding_id": item["finding_id"],
+            "agent_key": item["agent_key"],
+            "status": "review_ready" if result else "partial",
+            "summary": str(result.get("summary") or "ASI:One did not return a complete explanation for this finding.")[:2000],
+            "next_action": str(result.get("next_action") or item["recommendation"])[:1200],
+            "confidence": max(0.0, min(1.0, float(result.get("confidence", 0.5)))) if result else 0.0,
+            "human_review_required": True,
+        })
     return {
-        "status": "completed" if assessments and all(x.get("status") == "review_ready" for x in assessments) else "partial",
-        "company_id": company_id,
+        "request_id": request_id,
+        "status": "completed" if all(item["status"] == "review_ready" for item in assessments) else "partial",
         "assessments": assessments,
-        "management_summary": summary,
-        "summary_provider": "ASI:One" if summary else "Fetch.ai specialist reports",
+        "management_summary": str(parsed.get("management_summary") or "")[:4000],
         "human_review_required": True,
     }
 
 
-@app.post("/api/accounting/audit/assess")
-async def assess_accounting_findings(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
-    """Return grouped Fetch.ai specialist reports for NOVA's persisted report API."""
+@app.post("/api/accounting/audit")
+async def explain_accounting_findings(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
+    """Assess verified accounting findings through the existing shared ASI:One agent."""
     raw = await request.body()
     if len(raw) > MAX_BODY_BYTES:
         raise HTTPException(status_code=413, detail="Request body too large.")
     try:
         payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
+        company_id = str(payload.get("company_id", "")).strip()
+        findings = payload.get("findings", [])
+        language = str(payload.get("language", "en")).strip().lower()
+        request_id = str(payload.get("request_id") or uuid.uuid4().hex)
+        if language not in ("ar", "fr", "en"):
+            language = "en"
+        if not company_id or not isinstance(findings, list) or len(findings) > 50:
+            raise ValueError("company_id and up to 50 findings are required")
+        await asyncio.to_thread(_require_platform_company, company_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Invalid accounting audit payload.") from exc
+    result = await asyncio.to_thread(_asi1_accounting_assess, company_id, request_id, findings, language)
+    result["company_id"] = company_id
+    result["summary_provider"] = "ASI:One"
+    return result
+
+
+@app.post("/api/accounting/audit/assess")
+async def assess_accounting_findings(request: Request, _token: str = Depends(authenticate)) -> dict[str, Any]:
+    """Return grouped specialist-role reports generated by the shared ASI:One agent."""
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large.")
+    try:
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
         company_id = str(payload.get("company_id", "")).strip()
         request_id = str(payload.get("request_id", "")).strip()
         findings = payload.get("findings", [])
@@ -585,90 +618,29 @@ async def assess_accounting_findings(request: Request, _token: str = Depends(aut
             language = "en"
         if not company_id or not request_id or not isinstance(findings, list) or len(findings) > 30:
             raise ValueError("company_id, request_id and up to 30 findings are required")
-        if not ACCOUNTING_AUDIT_MANAGER_ADDRESS or len(ACCOUNTING_AGENT_SHARED_TOKEN) < 32:
-            raise HTTPException(status_code=503, detail="Accounting Fetch.ai agents are not configured.")
         await asyncio.to_thread(_require_platform_company, company_id)
-        allowed_agents = {"ledger_auditor", "invoice_match_auditor", "bank_reconciliation_auditor"}
-        tasks = []
-        for item in findings:
-            if not isinstance(item, dict) or str(item.get("agent_key", "")) not in allowed_agents:
-                raise ValueError("Unsupported accounting specialist assignment")
-            finding_id = str(item.get("finding_id") or item.get("id") or "").strip()
-            task = AccountingAuditTask(
-                request_id=request_id + ":" + finding_id,
-                company_id=company_id,
-                finding_id=finding_id,
-                agent_key=str(item["agent_key"]),
-                rule_code=str(item.get("rule_code", "")),
-                severity=str(item.get("severity", "")),
-                title=str(item.get("title", "")),
-                description=str(item.get("description", "")),
-                recommendation=str(item.get("recommendation", "")),
-                source_type=str(item.get("source_type", "")),
-                source_id=str(item.get("source_id", "")),
-                details_json="{}",
-                bridge_token=ACCOUNTING_AGENT_SHARED_TOKEN,
-            )
-            if not task.finding_id or not task.rule_code or not task.description:
-                raise ValueError("Finding evidence fields are incomplete")
-            tasks.append(task)
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=422, detail="Invalid accounting audit assessment payload.") from exc
-
-    async def assess_one(task):
-        try:
-            envelope = await send_sync_message(
-                destination=ACCOUNTING_AUDIT_MANAGER_ADDRESS,
-                message=task,
-                sender=generate_user_address(),
-                timeout=min(QUERY_TIMEOUT, 25),
-            )
-            if isinstance(envelope, Envelope):
-                return json.loads(envelope.decode_payload())
-            status = "timeout" if envelope is None else "delivery_failed"
-        except Exception:
-            logger.exception("Fetch.ai accounting specialist failed for finding %s", task.finding_id)
-            status = "unavailable"
-        return {
-            "request_id": task.request_id, "finding_id": task.finding_id,
-            "agent_key": task.agent_key, "status": status,
-            "summary": "The specialist could not complete this assessment.",
-            "next_action": task.recommendation, "human_review_required": True,
-        }
-
-    results = await asyncio.gather(*(assess_one(task) for task in tasks))
-    grouped = {}
-    for item in results:
-        grouped.setdefault(item.get("agent_key", "unknown"), []).append(item)
-
+    result = await asyncio.to_thread(_asi1_accounting_assess, company_id, request_id, findings, language)
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in result["assessments"]:
+        grouped.setdefault(item["agent_key"], []).append(item)
     reports = []
     for agent_key, items in grouped.items():
-        stages = [{
-            "finding_id": item.get("finding_id", ""),
-            "status": item.get("status", ""),
-            "summary": item.get("summary", ""),
-            "next_action": item.get("next_action", ""),
-            "human_review_required": True,
-        } for item in items]
-        summary = await asyncio.to_thread(
-            _asi1_summarize_results,
-            "Summarize verified accounting findings for " + agent_key + ". Do not invent facts or recommend automatic postings.",
-            stages,
-            language,
-        )
         reports.append({
             "agent_key": agent_key,
-            "status": "completed" if all(item.get("status") == "review_ready" for item in items) else "partial",
-            "summary": summary or "Specialist findings are ready for human review.",
-            "assessment_json": json.dumps(stages, ensure_ascii=False),
+            "status": "completed" if all(item["status"] == "review_ready" for item in items) else "partial",
+            "summary": " ".join(item["summary"] for item in items)[:4000],
+            "assessment_json": json.dumps(items, ensure_ascii=False),
             "caveats_json": json.dumps(["Verify supporting source records.", "All corrections and approvals remain with authorized NOVA staff."], ensure_ascii=False),
         })
     return {
         "request_id": request_id,
-        "status": "completed" if reports and all(item["status"] == "completed" for item in reports) else "partial",
+        "status": result["status"],
         "assessments": reports,
+        "management_summary": result["management_summary"],
         "human_review_required": True,
     }
 
