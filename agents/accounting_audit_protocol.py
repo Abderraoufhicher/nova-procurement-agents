@@ -8,6 +8,7 @@ class AccountingAuditTask(Model):
     agent_key: str
     language: str
     evidence_json: str
+    auth_signature: str
 
 
 class AccountingAuditAssessment(Model):
