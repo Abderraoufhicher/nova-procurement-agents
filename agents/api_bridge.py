@@ -1132,6 +1132,10 @@ async def assess_accounting_audit_findings(
     except Exception as exc:
         raise HTTPException(status_code=422, detail="Invalid accounting audit assessment request.") from exc
 
+    shared_token = os.getenv("NOVA_ACCOUNTING_AUDIT_SHARED_TOKEN", "").strip()
+    if len(shared_token) < 32:
+        raise HTTPException(status_code=503, detail="Accounting specialist message authentication is not configured.")
+
     specialists = {
         "ledger_auditor": os.getenv("NOVA_ACCOUNTING_LEDGER_AUDITOR_ADDRESS", "").strip(),
         "invoice_match_auditor": os.getenv("NOVA_ACCOUNTING_INVOICE_AUDITOR_ADDRESS", "").strip(),
@@ -1155,6 +1159,11 @@ async def assess_accounting_audit_findings(
             agent_key=agent_key,
             language=language,
             evidence_json=json.dumps(evidence, ensure_ascii=False),
+            auth_signature=hmac.new(
+                shared_token.encode("utf-8"),
+                "\n".join((request_id, company_id, agent_key, language, json.dumps(evidence, ensure_ascii=False))).encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest(),
         )
         try:
             envelope = await send_sync_message(
