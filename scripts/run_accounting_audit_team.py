@@ -13,6 +13,7 @@ TEAM = (
     ("ledger_auditor", "NOVA_ACCOUNTING_LEDGER_AUDITOR_SEED", "8011"),
     ("invoice_match_auditor", "NOVA_ACCOUNTING_INVOICE_AUDITOR_SEED", "8012"),
     ("bank_reconciliation_auditor", "NOVA_ACCOUNTING_BANK_AUDITOR_SEED", "8013"),
+    ("tax_auditor", "NOVA_ACCOUNTING_TAX_AUDITOR_SEED", "8014"),
 )
 
 
@@ -45,7 +46,8 @@ def main() -> int:
             env[seed_name] = os.getenv(seed_name, "").strip()
             env.setdefault("NOVA_ACCOUNTING_{}_AUDITOR_PORT".format(
                 "LEDGER" if agent_key == "ledger_auditor" else
-                "INVOICE" if agent_key == "invoice_match_auditor" else "BANK"
+                "INVOICE" if agent_key == "invoice_match_auditor" else
+                "BANK" if agent_key == "bank_reconciliation_auditor" else "TAX"
             ), port)
             process = subprocess.Popen([sys.executable, "-m", "agents.accounting_audit_agent"], env=env)
             processes.append(process)
