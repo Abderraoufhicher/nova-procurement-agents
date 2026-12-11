@@ -543,27 +543,48 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
 
     expected = {(item["finding_id"], item["agent_key"]) for item in bounded}
     returned = {}
-    for item in parsed["assessments"]:
-        if not isinstance(item, dict):
+    for candidate in parsed["assessments"]:
+        if not isinstance(candidate, dict):
             continue
-        key = (str(item.get("finding_id", "")), str(item.get("agent_key", "")))
+        key = (str(candidate.get("finding_id", "")), str(candidate.get("agent_key", "")))
         if key in expected and key not in returned:
-            returned[key] = item
+            returned[key] = candidate
     assessments = []
     for item in bounded:
-        result = returned.get((item["finding_id"], item["agent_key"]), {})
+        candidate = returned.get((item["finding_id"], item["agent_key"]), {})
+        summary = str(candidate.get("summary") or "").strip()
+        next_action = str(candidate.get("next_action") or "").strip()
         try:
-            confidence = max(0.0, min(1.0, float(result.get("confidence", 0.5))))
+            raw_confidence = candidate.get("confidence")
+            if isinstance(raw_confidence, bool):
+                raise ValueError("Boolean confidence is invalid")
+            confidence = float(raw_confidence)
+            if not 0.0 <= confidence <= 1.0 or not __import__("math").isfinite(confidence):
+                raise ValueError("Confidence must be finite and between zero and one")
         except (TypeError, ValueError):
-            confidence = 0.5
+            confidence = None
+        # A matching ID alone is not proof of a complete model response. In
+        # particular, do not mark empty/malformed output review_ready: NOVA uses
+        # that status to suppress retries for six hours.
+        complete = (
+            candidate.get("status") == "review_ready"
+            and bool(summary)
+            and bool(next_action)
+            and candidate.get("human_review_required") is True
+            and confidence is not None
+        )
         assessments.append({
             "request_id": request_id + ":" + item["finding_id"],
             "finding_id": item["finding_id"],
             "agent_key": item["agent_key"],
-            "status": "review_ready" if result else "partial",
-            "summary": str(result.get("summary") or "ASI:One did not return a complete explanation for this finding.")[:2000],
-            "next_action": str(result.get("next_action") or item["recommendation"])[:1200],
-            "confidence": confidence if result else 0.0,
+            "status": "review_ready" if complete else "partial",
+            "summary": summary[:2000] if complete else (
+                summary[:2000] or "ASI:One did not return a complete explanation for this finding."
+            ),
+            "next_action": next_action[:1200] if complete else (
+                next_action[:1200] or item["recommendation"]
+            ),
+            "confidence": confidence if complete else 0.0,
             "human_review_required": True,
         })
     return {
