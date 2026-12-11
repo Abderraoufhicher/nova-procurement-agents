@@ -122,7 +122,7 @@ def _assess(message: AccountingAuditTask) -> AccountingAuditAssessment:
         parsed = json.loads(content) if isinstance(content, str) else content
         if not isinstance(parsed, dict):
             raise ValueError("ASI:One returned a non-object assessment")
-        allowed_ids = {str(row.get("id")) for row in evidence}
+        allowed_ids = {str(row.get("finding_id") or row.get("id")) for row in evidence}
         assessments = [
             item for item in parsed.get("assessments", [])
             if isinstance(item, dict) and str(item.get("finding_id")) in allowed_ids
