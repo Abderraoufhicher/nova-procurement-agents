@@ -6,6 +6,7 @@ NOVA evidence; it has no database or accounting write access.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import requests
@@ -140,7 +141,7 @@ async def handle_audit_task(ctx: Context, sender: str, message: AccountingAuditT
     if message.agent_key != AGENT_KEY:
         ctx.logger.warning("Rejected an accounting task addressed to another specialist.")
         return
-    result = await ctx.run_thread(_assess, message)
+    result = await asyncio.to_thread(_assess, message)
     await ctx.send(sender, result)
 
 
