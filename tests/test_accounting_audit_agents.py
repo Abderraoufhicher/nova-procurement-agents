@@ -1,3 +1,9 @@
+import json
+
+import pytest
+from fastapi import HTTPException
+
+from agents import api_bridge
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,3 +62,130 @@ def test_render_has_no_separate_accounting_worker_or_secrets():
     assert "NOVA_ACCOUNTING_AUDIT_MANAGER_SEED" not in render
     assert "NOVA_ACCOUNTING_AGENT_SHARED_TOKEN" not in render
     assert "ASI_ONE_API_KEY" in render
+
+
+
+def test_shared_asi_one_returns_four_safe_specialist_results_and_manager_summary(monkeypatch):
+    findings = [
+        {
+            "finding_id": "finding-" + role,
+            "agent_key": role,
+            "rule_code": "TEST_" + role.upper(),
+            "severity": "high",
+            "title": "Verified test finding",
+            "description": "A deterministic NOVA check identified this test condition.",
+            "recommendation": "Review the supporting source record.",
+            "source_type": "test",
+            "source_id": "source-1",
+        }
+        for role in (
+            "ledger_auditor", "invoice_match_auditor",
+            "bank_reconciliation_auditor", "tax_auditor",
+        )
+    ]
+    parsed = {
+        "assessments": [
+            {
+                "finding_id": item["finding_id"],
+                "agent_key": item["agent_key"],
+                "summary": "Evidence-based explanation",
+                "next_action": "Human reviewer checks the source.",
+                "confidence": 0.9,
+            }
+            for item in findings
+        ],
+        "management_summary": "Four specialist reports require human review.",
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps(parsed)}}]}
+
+    captured = {}
+
+    def fake_post(*, payload, timeout):
+        captured["payload"] = payload
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(api_bridge, "_asi1_api_key", lambda: "test-only-key")
+    monkeypatch.setattr(api_bridge, "_asi1_post", fake_post)
+
+    result = api_bridge._asi1_accounting_assess("company-test", "request-test", findings, "en")
+
+    assert result["status"] == "completed"
+    assert result["management_summary"] == parsed["management_summary"]
+    assert {item["agent_key"] for item in result["assessments"]} == {
+        "ledger_auditor", "invoice_match_auditor",
+        "bank_reconciliation_auditor", "tax_auditor",
+    }
+    assert all(item["human_review_required"] is True for item in result["assessments"])
+    assert all(item["status"] == "review_ready" for item in result["assessments"])
+    prompt = captured["payload"]["messages"][0]["content"]
+    assert "Do not post/reverse journals" in prompt
+    assert "approve invoices" in prompt
+
+
+def test_shared_asi_one_marks_missing_specialist_output_as_partial(monkeypatch):
+    findings = [
+        {
+            "finding_id": "finding-ledger",
+            "agent_key": "ledger_auditor",
+            "rule_code": "TEST_LEDGER",
+            "description": "Verified test evidence",
+            "recommendation": "Review the journal.",
+        },
+        {
+            "finding_id": "finding-tax",
+            "agent_key": "tax_auditor",
+            "rule_code": "TEST_TAX",
+            "description": "Verified tax evidence",
+            "recommendation": "Review the invoice.",
+        },
+    ]
+    parsed = {
+        "assessments": [{
+            "finding_id": "finding-ledger",
+            "agent_key": "ledger_auditor",
+            "summary": "Ledger explanation",
+            "next_action": "Check journal",
+            "confidence": 0.8,
+        }],
+        "management_summary": "One result is missing.",
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps(parsed)}}]}
+
+    monkeypatch.setattr(api_bridge, "_asi1_api_key", lambda: "test-only-key")
+    monkeypatch.setattr(api_bridge, "_asi1_post", lambda **kwargs: FakeResponse())
+
+    result = api_bridge._asi1_accounting_assess("company-test", "request-test", findings, "en")
+
+    assert result["status"] == "partial"
+    assert [item["status"] for item in result["assessments"]] == ["review_ready", "partial"]
+    assert result["assessments"][1]["human_review_required"] is True
+
+
+def test_shared_asi_one_rejects_unsupported_accounting_role(monkeypatch):
+    monkeypatch.setattr(api_bridge, "_asi1_api_key", lambda: "test-only-key")
+    with pytest.raises(HTTPException) as exc:
+        api_bridge._asi1_accounting_assess(
+            "company-test",
+            "request-test",
+            [{
+                "finding_id": "finding-invalid",
+                "agent_key": "procurement_manager",
+                "rule_code": "TEST",
+                "description": "Unsupported assignment",
+            }],
+            "en",
+        )
+    assert exc.value.status_code == 422
