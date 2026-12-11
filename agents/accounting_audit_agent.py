@@ -7,6 +7,8 @@ NOVA evidence; it has no database or accounting write access.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import os
 import requests
@@ -48,6 +50,9 @@ SEED = os.getenv(ROLE["seed_env"], "").strip()
 if not SEED:
     raise RuntimeError("Set " + ROLE["seed_env"] + " in the private deployment environment.")
 ASI_KEY = os.getenv("ASI_ONE_API_KEY", "").strip() or os.getenv("ASI1_API_KEY", "").strip()
+SHARED_TOKEN = os.getenv("NOVA_ACCOUNTING_AUDIT_SHARED_TOKEN", "").strip()
+if len(SHARED_TOKEN) < 32:
+    raise RuntimeError("Set NOVA_ACCOUNTING_AUDIT_SHARED_TOKEN (32+ characters) for authenticated agent messages.")
 if not ASI_KEY:
     raise RuntimeError("Set ASI_ONE_API_KEY or ASI1_API_KEY for the Fetch.ai ASI:One model.")
 
@@ -138,6 +143,11 @@ async def startup(ctx: Context):
 
 @agent.on_message(model=AccountingAuditTask)
 async def handle_audit_task(ctx: Context, sender: str, message: AccountingAuditTask):
+    signed = "\n".join((message.request_id, message.company_id, message.agent_key, message.language, message.evidence_json))
+    expected = hmac.new(SHARED_TOKEN.encode("utf-8"), signed.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(message.auth_signature, expected):
+        ctx.logger.warning("Rejected accounting task with invalid bridge authentication.")
+        return
     if message.agent_key != AGENT_KEY:
         ctx.logger.warning("Rejected an accounting task addressed to another specialist.")
         return
