@@ -68,7 +68,7 @@ def test_accounting_team_does_not_post_or_execute_financial_actions():
         "agents/bank_reconciliation_auditor.py",
     ):
         source = _source(path).lower()
-        assert "payment" not in source or "payment" in source  # protocol/report text only; no payment API is imported
         assert "requests.post" not in source
         assert "httpx.post" not in source
         assert "sqlalchemy" not in source
+        assert "agents.finance_integration" not in source
