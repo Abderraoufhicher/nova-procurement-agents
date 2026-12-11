@@ -32,6 +32,7 @@ from uagents_core.identity import generate_user_address
 from agents.audit_log import record_api_event
 from agents import accounts, finance_integration
 from agents.accounts import (MAX_INVOICE_BYTES, get_invoice, invoice_path, list_invoices, save_invoice)
+from agents.accounting_audit_protocol import AccountingAuditTask
 from agents.procurement_protocol import (
     DemandForecastRequest,
     FollowUpUpdateRequest,
@@ -42,7 +43,9 @@ from agents.procurement_protocol import (
     RFQTeamStartRequest,
 )
 
-MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()\nACCOUNTING_AUDIT_MANAGER_ADDRESS = os.getenv("NOVA_ACCOUNTING_AUDIT_MANAGER_ADDRESS", "").strip()\nACCOUNTING_AGENT_SHARED_TOKEN = os.getenv("NOVA_ACCOUNTING_AGENT_SHARED_TOKEN", "").strip()
+MANAGER_ADDRESS = os.getenv("NOVA_PROCUREMENT_MANAGER_ADDRESS", "").strip()
+ACCOUNTING_AUDIT_MANAGER_ADDRESS = os.getenv("NOVA_ACCOUNTING_AUDIT_MANAGER_ADDRESS", "").strip()
+ACCOUNTING_AGENT_SHARED_TOKEN = os.getenv("NOVA_ACCOUNTING_AGENT_SHARED_TOKEN", "").strip()
 NOVA_API_URL = os.getenv("NOVA_API_URL", "https://nova-api-xpv0.onrender.com").strip().rstrip("/")
 NOVA_API_TOKEN = os.getenv("NOVA_API_TOKEN", "").strip()
 
