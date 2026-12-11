@@ -45,6 +45,8 @@ services:
         sync: false
       - key: NOVA_INVENTORY_DEMAND_AGENT_ADDRESS
         sync: false
+      - key: ASI_ONE_API_KEY
+        sync: false
 
   # Long-lived uAgents processes (mailbox mode); one worker hosting the whole team.
   - type: worker

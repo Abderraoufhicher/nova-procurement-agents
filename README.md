@@ -22,7 +22,7 @@ A modular procurement assistant built with Python and Fetch.ai uAgents, with a b
 | Inventory & Demand Forecasting | One combined uAgent for stock thresholds, replenishment and lead-time demand forecasts |
 | RFQ team start API | Authenticated bridge endpoint that starts the six-agent lifecycle using NOVA RFQ/request IDs |
 | Legacy supplier discovery and RFQ drafting | Excluded from the active roster and removed from public bridge task routes |
-| Accounts & Finance workspace | Existing separate invoice intake, matching and approval workspace; not an AI-agent role |
+| Accounts & Finance workspace | Existing invoice intake, matching and approval workspace; verified accounting findings are explained by the shared ASI:One agent through the authenticated bridge |
 | API bridge | Bearer authentication, constant-time token comparison, request limits, rate limiting, bounded manager timeout and JWT-authenticated event publishing to NOVA Platform |
 | Audit log | SQLite metadata-only API trail |
 | Configuration checker | Validates six unique agent seeds, six registered addresses, bridge token, platform HTTPS URL and JWT format without printing secrets |
@@ -100,6 +100,13 @@ The JWT currently follows NOVA Platform's normal access-token expiry (60 minutes
 7. Open forwarded port 8080 and enter `NOVA_BRIDGE_API_TOKEN` in the browser workspace's password field.
 
 The six-agent roster and lifecycle are in [docs/SIX_AGENT_WORKFLOW.md](docs/SIX_AGENT_WORKFLOW.md). Detailed setup notes are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
+
+## Accounting AI Audit — shared ASI:One
+
+The Accounts workspace uses the same single ASI:One model (`asi1`) already used by the procurement assistant. Accounting Manager, Ledger Auditor, Invoice Match Auditor and Bank Reconciliation Auditor are scoped specialist roles handled by that shared model; they are not separate uAgents or Agentverse identities. No extra accounting worker, seeds, mailbox addresses or Agentverse registration are required.
+
+See [docs/ACCOUNTING_AUDIT_AGENTS.md](docs/ACCOUNTING_AUDIT_AGENTS.md) for the shared-agent architecture, data flow and safety boundaries.
+
 
 ## Accounts & Finance
 
