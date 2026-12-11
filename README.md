@@ -101,9 +101,12 @@ The JWT currently follows NOVA Platform's normal access-token expiry (60 minutes
 
 The six-agent roster and lifecycle are in [docs/SIX_AGENT_WORKFLOW.md](docs/SIX_AGENT_WORKFLOW.md). Detailed setup notes are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). See [docs/WORKSPACE.md](docs/WORKSPACE.md), [docs/AGENTS.md](docs/AGENTS.md), and [docs/SECURITY.md](docs/SECURITY.md).
 
-## Accounting AI Audit Agents
+## Accounting AI Audit — shared ASI:One
 
-A separate Fetch.ai team for the NOVA Accounts workspace is documented in [docs/ACCOUNTING_AUDIT_AGENTS.md](docs/ACCOUNTING_AUDIT_AGENTS.md). It adds a coordinator and three read-only specialist agents for ledger, supplier invoice and bank reconciliation findings, with optional ASI:One summaries. It does not change the six-agent procurement roster.
+The Accounts workspace uses the same single ASI:One model (`asi1`) already used by the procurement assistant. Accounting Manager, Ledger Auditor, Invoice Match Auditor and Bank Reconciliation Auditor are scoped specialist roles handled by that shared model; they are not separate uAgents or Agentverse identities. No extra accounting worker, seeds, mailbox addresses or Agentverse registration are required.
+
+See [docs/ACCOUNTING_AUDIT_AGENTS.md](docs/ACCOUNTING_AUDIT_AGENTS.md) for the shared-agent architecture, data flow and safety boundaries.
+
 
 ## Accounts & Finance
 
