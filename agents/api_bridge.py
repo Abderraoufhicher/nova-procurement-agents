@@ -1105,6 +1105,85 @@ async def copilot_answer(request: Request, _token: str = Depends(authenticate)) 
         raise HTTPException(status_code=502, detail="Could not produce a Copilot analysis.") from exc
 
 
+@app.post("/api/accounting/audit/assess")
+async def assess_accounting_audit_findings(
+    request: Request,
+    _token: str = Depends(authenticate),
+) -> dict[str, Any]:
+    """Route NOVA's verified findings to dedicated Fetch.ai accounting specialists."""
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large.")
+    try:
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
+        company_id = str(payload.get("company_id", "")).strip()
+        request_id = str(payload.get("request_id", "")).strip() or uuid.uuid4().hex
+        language = str(payload.get("language", "en")).strip().lower()
+        findings = payload.get("findings")
+        if not company_id or not isinstance(findings, list) or len(findings) > 100:
+            raise ValueError("company_id and up to 100 findings are required")
+        if language not in ("ar", "fr", "en"):
+            language = "en"
+        await asyncio.to_thread(_require_platform_company, company_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Invalid accounting audit assessment request.") from exc
+
+    specialists = {
+        "ledger_auditor": os.getenv("NOVA_ACCOUNTING_LEDGER_AUDITOR_ADDRESS", "").strip(),
+        "invoice_match_auditor": os.getenv("NOVA_ACCOUNTING_INVOICE_AUDITOR_ADDRESS", "").strip(),
+        "bank_reconciliation_auditor": os.getenv("NOVA_ACCOUNTING_BANK_AUDITOR_ADDRESS", "").strip(),
+    }
+
+    async def assess_one(agent_key: str, address: str) -> dict[str, Any]:
+        evidence = [
+            item for item in findings
+            if isinstance(item, dict) and item.get("agent_key") == agent_key
+        ]
+        if not address:
+            return {"agent_key": agent_key, "status": "not_configured",
+                    "summary": "The Fetch.ai specialist address is not configured."}
+        if not evidence:
+            return {"agent_key": agent_key, "status": "no_findings",
+                    "summary": "No NOVA findings were assigned to this specialist."}
+        message = AccountingAuditTask(
+            request_id=request_id,
+            company_id=company_id,
+            agent_key=agent_key,
+            language=language,
+            evidence_json=json.dumps(evidence, ensure_ascii=False),
+        )
+        try:
+            envelope = await send_sync_message(
+                destination=address,
+                message=message,
+                sender=generate_user_address(),
+                timeout=min(QUERY_TIMEOUT, 40),
+            )
+            if not isinstance(envelope, Envelope):
+                raise ValueError("Specialist returned no response envelope")
+            decoded = json.loads(envelope.decode_payload())
+            assessment = AccountingAuditAssessment.model_validate(decoded)
+            return assessment.model_dump()
+        except Exception:
+            logger.exception("Fetch.ai accounting specialist did not respond: %s", agent_key)
+            return {"agent_key": agent_key, "status": "unavailable",
+                    "summary": "The Fetch.ai specialist did not respond. NOVA's deterministic findings remain authoritative."}
+
+    results = await asyncio.gather(*[
+        assess_one(agent_key, address) for agent_key, address in specialists.items()
+    ])
+    return {
+        "request_id": request_id,
+        "company_id": company_id,
+        "status": "completed" if any(item.get("status") == "completed" for item in results) else "partial",
+        "assessments": results,
+    }
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "nova-procurement-bridge"}
