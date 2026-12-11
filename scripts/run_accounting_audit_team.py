@@ -31,11 +31,14 @@ def main() -> int:
     load_dotenv()
     processes = []
     try:
-        for agent_key, seed_name, port in TEAM:
-            seed = os.getenv(seed_name, "").strip()
+        configured_seeds = [os.getenv(seed_name, "").strip() for _, seed_name, _ in TEAM]
+        for (_, seed_name, _), seed in zip(TEAM, configured_seeds):
             if not seed:
                 print("Missing {}; refusing partial accounting-agent startup.".format(seed_name), file=sys.stderr)
                 return 2
+        if len(set(configured_seeds)) != len(configured_seeds):
+            print("Accounting uAgents must use three distinct seeds.", file=sys.stderr)
+            return 2
         for agent_key, seed_name, port in TEAM:
             env = os.environ.copy()
             env["NOVA_ACCOUNTING_AUDIT_AGENT_KEY"] = agent_key
