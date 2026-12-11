@@ -470,6 +470,7 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
         "ledger_auditor": "Ledger Auditor: explain journal balance, ledger integrity and fiscal-period findings.",
         "invoice_match_auditor": "Invoice Match Auditor: explain supplier invoice arithmetic, tax totals and review-queue findings.",
         "bank_reconciliation_auditor": "Bank Reconciliation Auditor: explain statement balance differences and unmatched bank transactions.",
+        "tax_auditor": "Tax Auditor: explain verified tax-rate, tax-total and tax-period findings.",
     }
     bounded = []
     for item in findings:
@@ -500,7 +501,7 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
     prompt = (
         "You are the single shared NOVA ASI:One intelligence agent. You support two business domains: "
         "procurement and accounting. This request is exclusively for the NOVA Accounts department. "
-        "Act as the listed virtual specialist roles, but do not claim they are separate network agents. "
+        "Act as the listed virtual specialist roles, including tax review, but do not claim they are separate network agents. "
         "NOVA's deterministic accounting checks are the source of truth. Explain only the supplied findings; "
         "never invent evidence, figures, dates, causes or accounting entries. Do not post/reverse journals, "
         "approve invoices, reconcile transactions, change records, initiate payments or perform any write action. "
@@ -552,6 +553,10 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
     assessments = []
     for item in bounded:
         result = returned.get((item["finding_id"], item["agent_key"]), {})
+        try:
+            confidence = max(0.0, min(1.0, float(result.get("confidence", 0.5))))
+        except (TypeError, ValueError):
+            confidence = 0.5
         assessments.append({
             "request_id": request_id + ":" + item["finding_id"],
             "finding_id": item["finding_id"],
@@ -559,7 +564,7 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
             "status": "review_ready" if result else "partial",
             "summary": str(result.get("summary") or "ASI:One did not return a complete explanation for this finding.")[:2000],
             "next_action": str(result.get("next_action") or item["recommendation"])[:1200],
-            "confidence": max(0.0, min(1.0, float(result.get("confidence", 0.5)))) if result else 0.0,
+            "confidence": confidence if result else 0.0,
             "human_review_required": True,
         })
     return {
