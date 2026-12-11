@@ -28,9 +28,15 @@ def test_accounting_routes_validate_company_and_bridge_authentication():
 
 def test_accounting_specialist_roles_are_logical_roles_not_uagents():
     source = _source("agents/api_bridge.py")
-    for role in ("ledger_auditor", "invoice_match_auditor", "bank_reconciliation_auditor"):
+    for role in (
+        "ledger_auditor", "invoice_match_auditor",
+        "bank_reconciliation_auditor", "tax_auditor",
+    ):
         assert role in source
+    assert '"management_summary"' in source
     docs = _source("docs/ACCOUNTING_AUDIT_AGENTS.md")
+    assert "Accounting Audit Manager" in docs
+    assert "Tax Auditor role" in docs
     assert "not separately registered" in docs
     assert "No additional Agentverse identities" in docs
 
