@@ -518,7 +518,6 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
                 "messages": [
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": json.dumps({
-                        "company_id": company_id,
                         "request_id": request_id,
                         "verified_findings": bounded,
                     }, ensure_ascii=False)},
