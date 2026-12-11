@@ -15,7 +15,8 @@ def _source(path):
 
 def test_accounting_audit_uses_the_existing_single_asi_one_agent():
     source = _source("agents/api_bridge.py")
-    assert 'payload={"model": "asi1"' in source
+    assert '"model": "asi1"' in source
+    assert "response_format" in source
     assert "def _asi1_accounting_assess" in source
     assert "send_sync_message" not in source[source.index("def _asi1_accounting_assess"):source.index('@app.post("/api/rfq-team/start")')]
     assert "NOVA_ACCOUNTING_AUDIT_MANAGER_ADDRESS" not in source
@@ -43,7 +44,7 @@ def test_accounting_specialist_roles_are_logical_roles_not_uagents():
     docs = _source("docs/ACCOUNTING_AUDIT_AGENTS.md")
     assert "Accounting Audit Manager" in docs
     assert "Tax Auditor role" in docs
-    assert "not separately registered" in docs
+    assert "None of these roles is separately registered" in docs
     assert "No additional Agentverse identities" in docs
 
 
