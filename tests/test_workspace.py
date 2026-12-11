@@ -101,7 +101,7 @@ class WorkspaceTests(unittest.TestCase):
 
         self.assertTrue(result)
         args, kwargs = post.call_args
-        self.assertEqual(args[0], "https://nova-api-xpv0.onrender.com/agents/events")
+        self.assertEqual(args[0], "https://nova-api-xpv0.onrender.com/agent-service/events")
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer header.payload.signature")
         self.assertEqual(kwargs["json"]["company_id"], "company-1")
         self.assertEqual(kwargs["json"]["request_id"], "PR-1")
@@ -143,7 +143,7 @@ class WorkspaceTests(unittest.TestCase):
             {"id": "company-1", "name": "NOVA UAE", "country": "AE", "currency": "AED"}
         ])
         args, kwargs = get.call_args
-        self.assertEqual(args[0], "https://nova-api-xpv0.onrender.com/procurement/companies")
+        self.assertEqual(args[0], "https://nova-api-xpv0.onrender.com/agent-service/companies")
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer header.payload.signature")
 
     def test_agent_task_requires_company_membership_before_processing(self):
