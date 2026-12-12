@@ -11,8 +11,9 @@ The shared ASI:One agent serves both domains through separate, explicitly scoped
 - **Ledger Auditor role:** explains journal-balance, ledger-integrity and fiscal-period findings.
 - **Invoice Match Auditor role:** explains supplier-invoice arithmetic, tax totals and review-queue findings.
 - **Bank Reconciliation Auditor role:** explains statement-balance differences and unmatched bank transactions.
+- **Tax Auditor role:** explains verified tax-rate, tax-total and tax-period findings.
 
-The four accounting roles are logical specialist responsibilities handled by the one ASI:One model. They are not separately registered or independently running network agents.
+The four specialist roles and the Accounting Audit Manager are logical responsibilities handled by the one ASI:One model. The manager's management summary is returned separately and stored by NOVA as the fifth report. None of these roles is separately registered or independently running as a network agent.
 
 ## Data flow
 

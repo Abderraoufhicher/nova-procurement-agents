@@ -11,12 +11,12 @@ def test_active_team_has_exactly_six_agents():
     team = next(node.value for node in ast.walk(tree) if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "TEAM" for t in node.targets))
     modules = ast.literal_eval(team)
     assert modules == [
-        "agents.quotation_analysis",
-        "agents.negotiation_agent",
-        "agents.purchase_order_agent",
-        "agents.follow_up_agent",
-        "agents.inventory_demand_agent",
-        "agents.procurement_manager",
+        ("agents.procurement_manager", "NOVA_PROCUREMENT_MANAGER_SEED"),
+        ("agents.quotation_analysis", "NOVA_QUOTATION_ANALYSIS_SEED"),
+        ("agents.negotiation_agent", "NOVA_NEGOTIATION_AGENT_SEED"),
+        ("agents.purchase_order_agent", "NOVA_PURCHASE_ORDER_SEED"),
+        ("agents.follow_up_agent", "NOVA_FOLLOW_UP_SEED"),
+        ("agents.inventory_demand_agent", "NOVA_INVENTORY_DEMAND_SEED"),
     ]
     assert len(modules) == 6
     assert not any("supplier_research" in item or "rfq_agent" in item for item in modules)

@@ -17,6 +17,7 @@ import httpx
 import time
 import uuid
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -133,7 +134,31 @@ TASK_MODELS = {
     "forecast": DemandForecastRequest,
 }
 
-app = FastAPI(title="NOVA Procurement Bridge", docs_url=None, redoc_url=None)
+@asynccontextmanager
+async def app_lifespan(_: FastAPI):
+    """Verify central NOVA connectivity during application startup."""
+    try:
+        companies = await asyncio.to_thread(_get_platform_companies)
+        logger.info(
+            "NOVA central agent-service connectivity verified; active_company_count=%s",
+            len(companies),
+        )
+    except HTTPException as exc:
+        logger.error(
+            "NOVA central agent-service connectivity failed; http_status=%s",
+            exc.status_code,
+        )
+    except Exception:
+        logger.error("NOVA central agent-service connectivity failed; unexpected_error=true")
+    yield
+
+
+app = FastAPI(
+    title="NOVA Procurement Bridge",
+    docs_url=None,
+    redoc_url=None,
+    lifespan=app_lifespan,
+)
 
 # The uAgent listens on a private secondary Render port. These narrowly scoped
 # routes let the Agentverse Inspector connect its mailbox through the public
@@ -319,22 +344,6 @@ def _get_platform_companies() -> list[dict[str, Any]]:
     ]
 
 
-@app.on_event("startup")
-async def verify_central_agent_service_connection() -> None:
-    """Probe the private platform route once without logging tenant names or secrets."""
-    try:
-        companies = await asyncio.to_thread(_get_platform_companies)
-        logger.info(
-            "NOVA central agent-service connectivity verified; active_company_count=%s",
-            len(companies),
-        )
-    except HTTPException as exc:
-        logger.error(
-            "NOVA central agent-service connectivity failed; http_status=%s",
-            exc.status_code,
-        )
-    except Exception:
-        logger.error("NOVA central agent-service connectivity failed; unexpected_error=true")
 
 
 
@@ -473,6 +482,7 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
         "tax_auditor": "Tax Auditor: explain verified tax-rate, tax-total and tax-period findings.",
     }
     bounded = []
+    seen_finding_roles: set[tuple[str, str]] = set()
     for item in findings:
         if not isinstance(item, dict):
             raise HTTPException(status_code=422, detail="Each accounting finding must be an object.")
@@ -484,6 +494,10 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
         description = str(item.get("description") or "").strip()
         if not finding_id or not rule_code or not description:
             raise HTTPException(status_code=422, detail="Accounting finding evidence is incomplete.")
+        finding_role = (finding_id, agent_key)
+        if finding_role in seen_finding_roles:
+            raise HTTPException(status_code=422, detail="Duplicate finding assignment is not allowed.")
+        seen_finding_roles.add(finding_role)
         bounded.append({
             "finding_id": finding_id,
             "agent_key": agent_key,
@@ -543,34 +557,62 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
 
     expected = {(item["finding_id"], item["agent_key"]) for item in bounded}
     returned = {}
-    for item in parsed["assessments"]:
-        if not isinstance(item, dict):
+    duplicate_responses = set()
+    for candidate in parsed["assessments"]:
+        if not isinstance(candidate, dict):
             continue
-        key = (str(item.get("finding_id", "")), str(item.get("agent_key", "")))
-        if key in expected and key not in returned:
-            returned[key] = item
+        key = (str(candidate.get("finding_id", "")), str(candidate.get("agent_key", "")))
+        if key in expected:
+            if key in returned:
+                duplicate_responses.add(key)
+            else:
+                returned[key] = candidate
     assessments = []
     for item in bounded:
-        result = returned.get((item["finding_id"], item["agent_key"]), {})
+        candidate = returned.get((item["finding_id"], item["agent_key"]), {})
+        summary = str(candidate.get("summary") or "").strip()
+        next_action = str(candidate.get("next_action") or "").strip()
         try:
-            confidence = max(0.0, min(1.0, float(result.get("confidence", 0.5))))
-        except (TypeError, ValueError):
-            confidence = 0.5
+            raw_confidence = candidate.get("confidence")
+            if isinstance(raw_confidence, bool):
+                raise ValueError("Boolean confidence is invalid")
+            confidence = float(raw_confidence)
+            if not 0.0 <= confidence <= 1.0 or not __import__("math").isfinite(confidence):
+                raise ValueError("Confidence must be finite and between zero and one")
+        except (OverflowError, TypeError, ValueError):
+            confidence = None
+        # A matching ID alone is not proof of a complete model response. In
+        # particular, do not mark empty/malformed output review_ready: NOVA uses
+        # that status to suppress retries for six hours.
+        complete = (
+            (item["finding_id"], item["agent_key"]) not in duplicate_responses
+            and candidate.get("status") == "review_ready"
+            and bool(summary)
+            and bool(next_action)
+            and candidate.get("human_review_required") is True
+            and confidence is not None
+        )
         assessments.append({
             "request_id": request_id + ":" + item["finding_id"],
             "finding_id": item["finding_id"],
             "agent_key": item["agent_key"],
-            "status": "review_ready" if result else "partial",
-            "summary": str(result.get("summary") or "ASI:One did not return a complete explanation for this finding.")[:2000],
-            "next_action": str(result.get("next_action") or item["recommendation"])[:1200],
-            "confidence": confidence if result else 0.0,
+            "status": "review_ready" if complete else "partial",
+            "summary": summary[:2000] if complete else (
+                summary[:2000] or "ASI:One did not return a complete explanation for this finding."
+            ),
+            "next_action": next_action[:1200] if complete else (
+                next_action[:1200] or item["recommendation"]
+            ),
+            "confidence": confidence if complete else 0.0,
             "human_review_required": True,
         })
+    management_summary = str(parsed.get("management_summary") or "").strip()
+    all_assessments_complete = all(item["status"] == "review_ready" for item in assessments)
     return {
         "request_id": request_id,
-        "status": "completed" if all(item["status"] == "review_ready" for item in assessments) else "partial",
+        "status": "completed" if all_assessments_complete and management_summary else "partial",
         "assessments": assessments,
-        "management_summary": str(parsed.get("management_summary") or "")[:4000],
+        "management_summary": management_summary[:4000],
         "human_review_required": True,
     }
 
