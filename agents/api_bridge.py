@@ -17,6 +17,7 @@ import httpx
 import time
 import uuid
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -133,7 +134,31 @@ TASK_MODELS = {
     "forecast": DemandForecastRequest,
 }
 
-app = FastAPI(title="NOVA Procurement Bridge", docs_url=None, redoc_url=None)
+@asynccontextmanager
+async def app_lifespan(_: FastAPI):
+    """Verify central NOVA connectivity during application startup."""
+    try:
+        companies = await asyncio.to_thread(_get_platform_companies)
+        logger.info(
+            "NOVA central agent-service connectivity verified; active_company_count=%s",
+            len(companies),
+        )
+    except HTTPException as exc:
+        logger.error(
+            "NOVA central agent-service connectivity failed; http_status=%s",
+            exc.status_code,
+        )
+    except Exception:
+        logger.error("NOVA central agent-service connectivity failed; unexpected_error=true")
+    yield
+
+
+app = FastAPI(
+    title="NOVA Procurement Bridge",
+    docs_url=None,
+    redoc_url=None,
+    lifespan=app_lifespan,
+)
 
 # The uAgent listens on a private secondary Render port. These narrowly scoped
 # routes let the Agentverse Inspector connect its mailbox through the public
@@ -319,22 +344,6 @@ def _get_platform_companies() -> list[dict[str, Any]]:
     ]
 
 
-@app.on_event("startup")
-async def verify_central_agent_service_connection() -> None:
-    """Probe the private platform route once without logging tenant names or secrets."""
-    try:
-        companies = await asyncio.to_thread(_get_platform_companies)
-        logger.info(
-            "NOVA central agent-service connectivity verified; active_company_count=%s",
-            len(companies),
-        )
-    except HTTPException as exc:
-        logger.error(
-            "NOVA central agent-service connectivity failed; http_status=%s",
-            exc.status_code,
-        )
-    except Exception:
-        logger.error("NOVA central agent-service connectivity failed; unexpected_error=true")
 
 
 
