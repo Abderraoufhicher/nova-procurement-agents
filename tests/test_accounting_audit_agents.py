@@ -239,7 +239,7 @@ def test_shared_asi_one_does_not_mark_malformed_matching_output_review_ready(mon
 
 @pytest.mark.parametrize(
     "confidence",
-    [None, True, "not-a-number", float("nan"), float("inf"), float("-inf"), -0.01, 1.01],
+    [None, True, "not-a-number", float("nan"), float("inf"), float("-inf"), -0.01, 1.01, 10 ** 10000],
 )
 def test_shared_asi_one_rejects_invalid_confidence_as_partial(monkeypatch, confidence):
     finding = {
@@ -280,4 +280,93 @@ def test_shared_asi_one_rejects_invalid_confidence_as_partial(monkeypatch, confi
     assert result["assessments"][0]["status"] == "partial"
     assert result["assessments"][0]["confidence"] == 0.0
     assert result["assessments"][0]["human_review_required"] is True
+
+def test_shared_asi_one_rejects_duplicate_finding_role_input(monkeypatch):
+    finding = {
+        "finding_id": "finding-ledger",
+        "agent_key": "ledger_auditor",
+        "rule_code": "TEST_LEDGER",
+        "description": "Verified test evidence",
+    }
+    monkeypatch.setattr(api_bridge, "_asi1_api_key", lambda: "test-only-key")
+    with pytest.raises(HTTPException) as exc:
+        api_bridge._asi1_accounting_assess(
+            "company-test", "request-test", [finding, finding], "en"
+        )
+    assert exc.value.status_code == 422
+
+
+def test_shared_asi_one_marks_duplicate_model_assessment_partial(monkeypatch):
+    finding = {
+        "finding_id": "finding-ledger",
+        "agent_key": "ledger_auditor",
+        "rule_code": "TEST_LEDGER",
+        "description": "Verified test evidence",
+        "recommendation": "Review the journal.",
+    }
+    assessment = {
+        "finding_id": "finding-ledger",
+        "agent_key": "ledger_auditor",
+        "status": "review_ready",
+        "summary": "Evidence-based explanation",
+        "next_action": "Human reviewer checks the source.",
+        "confidence": 0.9,
+        "human_review_required": True,
+    }
+    parsed = {
+        "assessments": [assessment, assessment],
+        "management_summary": "Duplicate output.",
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps(parsed)}}]}
+
+    monkeypatch.setattr(api_bridge, "_asi1_api_key", lambda: "test-only-key")
+    monkeypatch.setattr(api_bridge, "_asi1_post", lambda **kwargs: FakeResponse())
+    result = api_bridge._asi1_accounting_assess(
+        "company-test", "request-test", [finding], "en"
+    )
+    assert result["status"] == "partial"
+    assert result["assessments"][0]["status"] == "partial"
+
+
+def test_shared_asi_one_requires_management_summary_for_completed_status(monkeypatch):
+    finding = {
+        "finding_id": "finding-ledger",
+        "agent_key": "ledger_auditor",
+        "rule_code": "TEST_LEDGER",
+        "description": "Verified test evidence",
+        "recommendation": "Review the journal.",
+    }
+    parsed = {
+        "assessments": [{
+            "finding_id": "finding-ledger",
+            "agent_key": "ledger_auditor",
+            "status": "review_ready",
+            "summary": "Evidence-based explanation",
+            "next_action": "Human reviewer checks the source.",
+            "confidence": 0.9,
+            "human_review_required": True,
+        }],
+        "management_summary": "",
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": json.dumps(parsed)}}]}
+
+    monkeypatch.setattr(api_bridge, "_asi1_api_key", lambda: "test-only-key")
+    monkeypatch.setattr(api_bridge, "_asi1_post", lambda **kwargs: FakeResponse())
+    result = api_bridge._asi1_accounting_assess(
+        "company-test", "request-test", [finding], "en"
+    )
+    assert result["status"] == "partial"
+    assert result["assessments"][0]["status"] == "review_ready"
 
