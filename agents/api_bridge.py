@@ -473,6 +473,7 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
         "tax_auditor": "Tax Auditor: explain verified tax-rate, tax-total and tax-period findings.",
     }
     bounded = []
+    seen_finding_roles: set[tuple[str, str]] = set()
     for item in findings:
         if not isinstance(item, dict):
             raise HTTPException(status_code=422, detail="Each accounting finding must be an object.")
@@ -484,6 +485,10 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
         description = str(item.get("description") or "").strip()
         if not finding_id or not rule_code or not description:
             raise HTTPException(status_code=422, detail="Accounting finding evidence is incomplete.")
+        finding_role = (finding_id, agent_key)
+        if finding_role in seen_finding_roles:
+            raise HTTPException(status_code=422, detail="Duplicate finding assignment is not allowed.")
+        seen_finding_roles.add(finding_role)
         bounded.append({
             "finding_id": finding_id,
             "agent_key": agent_key,
@@ -543,12 +548,16 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
 
     expected = {(item["finding_id"], item["agent_key"]) for item in bounded}
     returned = {}
+    duplicate_responses = set()
     for candidate in parsed["assessments"]:
         if not isinstance(candidate, dict):
             continue
         key = (str(candidate.get("finding_id", "")), str(candidate.get("agent_key", "")))
-        if key in expected and key not in returned:
-            returned[key] = candidate
+        if key in expected:
+            if key in returned:
+                duplicate_responses.add(key)
+            else:
+                returned[key] = candidate
     assessments = []
     for item in bounded:
         candidate = returned.get((item["finding_id"], item["agent_key"]), {})
@@ -561,13 +570,14 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
             confidence = float(raw_confidence)
             if not 0.0 <= confidence <= 1.0 or not __import__("math").isfinite(confidence):
                 raise ValueError("Confidence must be finite and between zero and one")
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             confidence = None
         # A matching ID alone is not proof of a complete model response. In
         # particular, do not mark empty/malformed output review_ready: NOVA uses
         # that status to suppress retries for six hours.
         complete = (
-            candidate.get("status") == "review_ready"
+            (item["finding_id"], item["agent_key"]) not in duplicate_responses
+            and candidate.get("status") == "review_ready"
             and bool(summary)
             and bool(next_action)
             and candidate.get("human_review_required") is True
@@ -587,11 +597,13 @@ def _asi1_accounting_assess(company_id: str, request_id: str, findings: list[dic
             "confidence": confidence if complete else 0.0,
             "human_review_required": True,
         })
+    management_summary = str(parsed.get("management_summary") or "").strip()
+    all_assessments_complete = all(item["status"] == "review_ready" for item in assessments)
     return {
         "request_id": request_id,
-        "status": "completed" if all(item["status"] == "review_ready" for item in assessments) else "partial",
+        "status": "completed" if all_assessments_complete and management_summary else "partial",
         "assessments": assessments,
-        "management_summary": str(parsed.get("management_summary") or "")[:4000],
+        "management_summary": management_summary[:4000],
         "human_review_required": True,
     }
 
