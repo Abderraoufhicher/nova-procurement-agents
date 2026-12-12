@@ -239,7 +239,7 @@ def test_shared_asi_one_does_not_mark_malformed_matching_output_review_ready(mon
 
 @pytest.mark.parametrize(
     "confidence",
-    [None, True, "not-a-number", float("nan"), float("inf"), float("-inf"), -0.01, 1.01, 10 ** 10000],
+    [None, True, "not-a-number", float("nan"), float("inf"), float("-inf"), -0.01, 1.01, 10 ** 400],
 )
 def test_shared_asi_one_rejects_invalid_confidence_as_partial(monkeypatch, confidence):
     finding = {
